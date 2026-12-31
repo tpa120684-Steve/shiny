@@ -1,0 +1,1 @@
+{"name": "이로치 도감", "short_name": "이로치", "start_url": "./", "display": "standalone", "background_color": "#1746c7", "theme_color": "#1746c7", "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png"}]}
