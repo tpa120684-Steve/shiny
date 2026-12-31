@@ -42,6 +42,15 @@ nav button.on{background:var(--tint);color:var(--ink);border-top-color:var(--mai
 .acc button{min-width:44px}
 .acc b{min-width:28px;text-align:center}
 .sub{color:var(--sub);font-size:13px}
+.calc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 12px 12px;margin-top:8px}
+.fld{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0}
+.fld select,.fld input{font-size:16px;width:58%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px}
+h1 .hr{display:flex;align-items:center;gap:8px}
+button.help{width:34px;height:34px;min-height:34px;padding:0;border-radius:50%;border:2px solid var(--main);color:var(--main);font-weight:800;font-size:18px;flex:none}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{border-bottom:1px solid var(--line);padding:7px 4px;text-align:left}td:not(:first-child){font-weight:700;white-space:nowrap}
+.acc .pickt{flex:1;text-align:left}.acc.sel{background:var(--tint);border-radius:10px;padding-left:4px;padding-right:4px}
+.pickt .ty{font-size:14px;padding:2px 8px}
+.chk{display:flex;gap:8px;align-items:center;margin:10px 0}.chk input{width:22px;height:22px}
 nav button{font-size:11px}
 .who{flex-wrap:nowrap;overflow-x:auto}.who button{flex:none}
 .spr{width:56px;height:56px;object-fit:contain;flex:none;image-rendering:pixelated}
@@ -85,20 +94,96 @@ const formName=k=>k?D.forms[k][0]:'기본';
 function render(){
   $('nav').innerHTML=[['show','진열장'],['all','전국'],...D.games.map(g=>[g.id,g.short])].map(([id,l])=>`<button data-tab="${id}" class="${tab===id?'on':''}">${l}</button>`).join('');
   if(tab==='show')return showcase();
+  if(tab==='za'&&zaView==='donut')return donutPage();
   const T=totals(),g=tab==='all'?null:game(tab);
   const ids=g?g.s.flatMap(x=>x.l.map(e=>e[1])):D.species.map((_,i)=>i+1);
   const count=s=>g?(T[s]?.games[g.id]||0):(T[s]?.total||0);
   const have=ids.filter(count).length;
   const shown=Object.entries(st.counts).reduce((x,[k,n])=>x+((!g||k.startsWith(g.id+'|'))&&(!who||k.endsWith('|'+who))?n:0),0);
   const filters=[['all','전체'],['have','보유'],['none','미보유']].concat(g?[]:[['dup','2마리+']]);
-  $('head').innerHTML=`<h1><span>${g?g.name:'전국도감'}</span><span>${have} / ${ids.length}</span></h1>
+  $('head').innerHTML=`<h1><span>${g?g.name:'전국도감'}</span><span class="hr">${have} / ${ids.length}${g?helpBtn(g.id):''}</span></h1>
   <div class="bar"><i style="width:${have/ids.length*100}%"></i></div>
-  <div class="sub">이로치 총 ${shown}마리</div>${whoBar()}
+  <div class="sub">이로치 총 ${shown}마리</div>${tab==='za'?zaTabs():''}${whoBar()}
   <input type="search" id="q" placeholder="이름 또는 초성 검색" value="${esc(query)}">
   <div class="row">${filters.map(([id,l])=>`<button data-filter="${id}" class="${filter===id?'on':''}">${l}</button>`).join('')}</div>`;
   list();
 }
 const whoBar=()=>`<div class="row who">${[{id:'',name:'모두'},...st.accounts].map(a=>`<button data-who="${a.id}" class="${who===a.id?'on':''}">${esc(a.name)}</button>`).join('')}<button data-act="accounts">＋ 플레이어</button></div>`;
+// ── 도움말 ──
+const HELP={"swsh": {"odds": [["기본", "1/4096", "1/1366"], ["국제교배 알", "1/683", "1/512"], ["다이맥스 어드벤처", "1/300", "1/100"]], "tips": [["다이맥스 어드벤처 (왕관설원)", "가장 추천. 전설도 노릴 수 있고, 잡은 뒤 마지막에 색을 확인해요."], ["국제교배", "다른 언어 게임에서 온 포켓몬과 알을 만들어요. 스타팅에 좋아요."], ["많이 쓰러뜨리기·잡기", "같은 종을 500마리 채우면 오라가 도는 개체가 빛나는 부적 포함 최대 약 1/456이에요."]], "note": "빛나는 부적: 도감을 완성하면 받아요."}, "pla": {"odds": [["기본", "1/4096", "(조사 Lv.10 필요)"], ["대량발생", "약 1/158", "최고 1/128"], ["대대발생", "약 1/316", "최고 1/216"]], "tips": [["대량발생", "지도에 한 종이 뜨는 발생이 확률이 가장 좋아요."], ["대대발생", "여러 곳에서 한꺼번에 생겨요. 확률은 낮지만 수가 많아요."], ["도감 조사", "조사 Lv.10, 그리고 과제를 전부 채우면 확률이 더 올라가요."]], "note": "빛나는 부적: 모든 포켓몬 조사 Lv.10. 최고 확률은 부적 + 조사 완료 기준이에요. 알은 없어요."}, "sv": {"odds": [["기본", "1/4096", "1/1365"], ["반짝반짝 Lv.3 샌드위치", "1/1024", "1/683"], ["대량발생 60마리+", "1/1365", "1/820"], ["대량발생 60+ 샌드위치", "1/683", "1/512"], ["국제교배 알", "1/683", "1/512"]], "tips": [["대량발생", "같은 포켓몬을 60마리 쓰러뜨리거나 잡으면 최대치예요."], ["샌드위치", "비전스파이스로 원하는 타입의 반짝반짝파워 Lv.3을 만들어요."], ["국제교배", "피크닉에서 알을 모아요. 샌드위치 반짝파워는 알에는 적용되지 않아요."]], "note": "빛나는 부적: 도감을 완성하면 받아요."}, "za": {"odds": [["기본", "1/4096", "1/1024"], ["반짝 Lv.3 도넛 (같은 타입)", "1/1024", "약 1/586"]], "tips": [["도넛 확정 이로치 (DLC)", "Lv.3 도넛을 먹고 이차원에 들어가면 타입이 맞는 첫 포켓몬이 이로치예요."], ["필드 리셋", "벤치에서 시간을 넘기거나 다시 들어가 출현을 새로 뽑아요."], ["전설", "DLC의 라티아스·라티오스·코바르온·테라키온·비리디온 특별 출현만 가능해요."]], "note": "알이 없어요. 도넛 재고는 이 화면의 🍩 도넛에서 관리해요."}, "bdsp": {"odds": [["기본", "1/4096", "부적 효과 없음"], ["국제교배 알", "1/683", "1/512"], ["포켓트레 40연쇄", "약 1/99", "부적 효과 없음"]], "tips": [["포켓트레", "같은 포켓몬을 40번 이어 만나요. 확률은 흔들리는 풀숲 기준이에요."], ["지하대동굴 닥트리오 보너스", "디그다를 40마리 모으면 잠시 이로치 확률이 올라가요."], ["국제교배", "키우미집에서 다른 언어 포켓몬과 알을 만들어요."]], "note": "빛나는 부적은 알에만 적용돼요."}, "home": {"odds": [], "tips": [["케르디오", "소드/실드 도감 3종(가라르·갑옷섬·왕관설원) 완성"], ["메로엣타", "SV 도감 3종(팔데아·북신·블루베리) 완성"], ["러브로스", "레전드 아르세우스 히스이도감 완성"], ["마나피", "브다/샤펄 신오도감 완성"], ["멜탄", "레츠고 관동도감 완성"]], "note": "HOME 모바일 앱의 도감을 완성하면 위 이로치를 선물로 받아요. 게임 안 도감이 아니라 HOME 도감 기준이에요. 보상은 추가될 수 있어요."}};
+const helpBtn=id=>`<button class="help" data-help="${id}" aria-label="이로치 헌팅 도움말">?</button>`;
+// ── 기댓값 계산 ──
+const sel=(id,label,opts)=>({id,label,opts});
+const CHARM={id:'charm',label:'빛나는 부적 있음'};
+const CALC={
+ swsh:{f:[sel('m','방법',[['wild','야생'],['egg','국제교배 알'],['max','다이맥스 어드벤처']]),CHARM],
+  p:v=>v.m==='max'?1/(v.charm?100:300):odds(v.m==='egg'?(v.charm?8:6):1+(v.charm?2:0))},
+ pla:{f:[sel('m','방법',[['0','야생'],['25','대량발생'],['12','대대발생']]),sel('r','도감 조사',[['0','Lv.10 미만'],['1','Lv.10'],['3','과제 전부 완료']]),CHARM],
+  p:v=>odds(1+ +v.m+(v.charm?Math.max(1,+v.r)+3:+v.r))},
+ sv:{f:[sel('m','방법',[['0','야생'],['1','대량발생 30마리+'],['2','대량발생 60마리+'],['egg','국제교배 알']]),sel('l','샌드위치 반짝반짝파워',[['0','없음'],['1','Lv.1'],['2','Lv.2'],['3','Lv.3']]),CHARM],
+  p:v=>odds(v.m==='egg'?(v.charm?8:6):1+ +v.m+ +v.l+(v.charm?2:0))},
+ za:{f:[sel('l','도넛 반짝파워',[['0','없음'],['1','Lv.1'],['2','Lv.2'],['3','Lv.3']]),CHARM],
+  p:v=>odds(1+ +v.l+(v.charm?3:0))},
+ bdsp:{f:[sel('m','방법',[['wild','야생'],['egg','국제교배 알'],['radar','포켓트레 40연쇄']]),CHARM],
+  p:v=>v.m==='radar'?1/99:odds(v.m==='egg'?(v.charm?8:6):1)}
+};
+const odds=rolls=>1-Math.pow(4095/4096,rolls);
+function calcValues(g){const v={charm:false,n:''};for(const f of CALC[g].f)if(f.opts)v[f.id]=f.opts[0][0];return Object.assign(v,st.odds?.[g])}
+function calcResult(g){
+  const v=calcValues(g),p=CALC[g].p(v),need=q=>Math.ceil(Math.log(1-q)/Math.log(1-p)).toLocaleString(),n=+v.n;
+  const unit=v.m==='egg'?'알':v.m==='radar'?'흔들리는 풀숲':v.m==='max'?'포획':'마리';
+  let note='';
+  if(g==='za'&&v.l==='3')note='타입이 맞는 첫 마리는 확정이고, 위 숫자는 그 뒤의 마리에 적용돼요.';
+  if(g==='sv'&&v.m==='egg'&&v.l!=='0')note='샌드위치 반짝파워는 알에 적용되지 않아요.';
+  if(g==='pla'&&v.charm&&v.r==='0')note='부적이 있으면 조사 Lv.10 이상으로 계산해요.';
+  if(g==='bdsp'&&v.charm&&v.m!=='egg')note='이 방법에는 부적 효과가 없어요.';
+  return `<div class="big">1 / ${Math.round(1/p).toLocaleString()}</div>
+  <table><tr><td>평균 기댓값</td><td>${Math.round(1/p).toLocaleString()} ${unit}</td></tr><tr><td>절반(50%)이 만나는 시점</td><td>${need(.5)} ${unit}</td></tr><tr><td>90%가 만나는 시점</td><td>${need(.9)} ${unit}</td></tr>${n>0?`<tr><td>${n.toLocaleString()}번 안에 나올 확률</td><td>${((1-Math.pow(1-p,n))*100).toFixed(1)}%</td></tr>`:''}</table>${note?`<p class="sub">${note}</p>`:''}`;
+}
+function calcBox(g){
+  if(!CALC[g])return '';
+  const v=calcValues(g);
+  return `<div class="calc"><h2>내 조건 기댓값</h2>${CALC[g].f.map(f=>f.opts?`<label class="fld">${f.label}<select data-calc="${f.id}">${f.opts.map(([k,t])=>`<option value="${k}" ${v[f.id]===k?'selected':''}>${t}</option>`).join('')}</select></label>`:`<label class="chk"><input type="checkbox" data-calc="${f.id}" ${v[f.id]?'checked':''}>${f.label}</label>`).join('')}
+  <label class="fld">지금까지 시도 횟수<input type="number" inputmode="numeric" min="0" data-calc="n" value="${v.n}" placeholder="선택 입력"></label><div id="calcOut" aria-live="polite">${calcResult(g)}</div></div>`;
+}
+document.addEventListener('input',e=>{
+  const t=e.target,k=t.dataset.calc;if(!k)return;
+  st.odds=st.odds||{};const o=st.odds[open.g]=st.odds[open.g]||{};
+  o[k]=t.type==='checkbox'?t.checked:t.value;save();$('calcOut').innerHTML=calcResult(open.g);
+});
+// ── ZA 도넛 ──
+let zaView='dex',donutType='',hyperOnly=true,anywhere=false;
+const DT=['',...Object.keys(COLOR)];
+const typeName=t=>t||'모든 타입';
+const me=()=>st.accounts.find(a=>a.id===who)||st.accounts[0];
+const stock=t=>st.donuts?.[me().id+'|'+t]||0;
+const zaTabs=()=>`<div class="row">${[['dex','도감'],['donut','🍩 도넛']].map(([id,l])=>`<button data-za="${id}" class="${zaView===id?'on':''}">${l}</button>`).join('')}</div>`;
+function candidates(){
+  const g=game('za'),list=hyperOnly?g.hyper:g.s.flatMap(x=>x.l.map(e=>e[1])),out=[];
+  const has=(s,f)=>Object.keys(st.counts).some(k=>{const [gm,sp,fm,a]=k.split('|');return +sp===s&&fm===f&&(anywhere||gm==='za')&&(!who||a===who)});
+  for(const s of [...list].sort((a,b)=>a-b)){
+    if(g.locked.includes(s))continue;
+    for(const f of [...(g.nobase.includes(s)?[]:['']),...(g.f[s]||[])]){
+      const types=f?D.forms[f][1]:D.species[s-1][1];
+      if((!donutType||types.includes(donutType))&&!has(s,f))out.push({s,f,types});
+    }
+  }
+  return out;
+}
+function donutPage(){
+  $('head').innerHTML=`<h1><span>레전드 Z-A 도넛</span>${helpBtn('za')}</h1>${zaTabs()}${st.accounts.length?`<div class="row who">${st.accounts.map(a=>`<button data-who="${a.id}" class="${me().id===a.id?'on':''}">${esc(a.name)}</button>`).join('')}</div>`:''}`;
+  if(!st.accounts.length){$('main').innerHTML='<p>도넛 재고는 플레이어별로 관리해요.</p><button class="on" data-act="accounts">플레이어 이름 등록하기</button>';return}
+  const total=DT.reduce((x,t)=>x+stock(t),0);
+  let h=`<h2>${esc(me().name)}의 반짝 Lv.3 도넛 · ${total}개</h2><p class="sub">타입을 누르면 잡을 수 있는 미보유 포켓몬이 아래에 나와요.</p>`;
+  h+=DT.map(t=>`<div class="acc ${donutType===t?'sel':''}"><button class="pickt" data-donut="${t}"><span class="ty" style="background:${COLOR[t]||'#1746c7'}">${typeName(t)}</span></button><button data-stock="${t}" data-d="-1" aria-label="${typeName(t)} 빼기">−</button><b>${stock(t)}</b><button data-stock="${t}" data-d="1" aria-label="${typeName(t)} 더하기">＋</button></div>`).join('');
+  const l=candidates();
+  h+=`<h2 id="cand">${typeName(donutType)} · 미보유 ${l.length}마리</h2>
+  <div class="row">${[[true,'이차원도감'],[false,'ZA 전체']].map(([v,t])=>`<button data-hyper="${v}" class="${hyperOnly===v?'on':''}">${t}</button>`).join('')}</div>
+  <label class="chk"><input type="checkbox" id="anywhere" ${anywhere?'checked':''}>다른 버전·HOME에 있는 것도 빼기</label>
+  <p class="sub">Lv.3은 타입이 맞는 첫 포켓몬이 확정 이로치예요. 이로치가 안 나오는 전설·환상은 뺐어요.</p>`;
+  h+=l.map(({s,f,types})=>`<button class="item" data-hunt="${s}" data-hf="${f}">${img(f?D.forms[f][2]:s)}<span class="nm">${D.species[s-1][0]}${f?' <small>('+formName(f)+')</small>':''}<br>${badges(types)}</span></button>`).join('')||'<p class="sub">남은 포켓몬이 없어요!</p>';
+  $('main').innerHTML=h;
+}
 function showcase(){
   const T=totals(),mine=Object.entries(st.counts).filter(([k])=>!who||k.endsWith('|'+who));
   const sum=f=>mine.reduce((x,[k,n])=>x+(f(k.split('|'))?n:0),0);
@@ -137,6 +222,12 @@ function sheet(){
   if(open.type==='accounts'){
     h=`<h1>플레이어 등록</h1><p class="sub">게임에서 쓰는 이름을 넣어 주세요. 언제든 바꿀 수 있어요.</p>${st.accounts.map(a=>`<div class="acc"><span><input type="text" data-name="${a.id}" value="${esc(a.name)}" maxlength="20"></span>${!Object.keys(st.counts).some(k=>k.endsWith('|'+a.id))?`<button data-del="${a.id}">삭제</button>`:''}</div>`).join('')}
     <div class="row"><input type="text" id="newname" placeholder="플레이어 이름" maxlength="20"></div><div class="row"><button class="on" data-act="add">등록</button></div><p class="sub">이로치 기록이 있는 플레이어는 삭제할 수 없어요.</p>`;
+  }else if(open.type==='help'){
+    const x=HELP[open.g],g=game(open.g),home=open.g==='home';
+    h=`<h1>${g.name} ${home?'이로치 보상':'이로치 헌팅'}</h1>`;
+    h+=calcBox(open.g);
+    if(x.odds.length)h+=`<h2>한눈에 보는 확률</h2><table><tr><th>방법</th><th>기본</th><th>${open.g==='pla'?'부적·조사':'빛나는 부적'}</th></tr>${x.odds.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</table>`;
+    h+=x.tips.map(([t,d])=>`<h2>${t}</h2><div>${d}</div>`).join('')+`<p class="sub">${x.note}</p>`;
   }else if(open.type==='restore'){
     h=`<h1>백업 가져오기</h1><p>지금 기록을 지우고 백업 파일의 기록으로 바꿔요.</p><div class="row"><button class="on" data-act="apply">덮어쓰기</button></div>`;
   }else{
@@ -172,6 +263,12 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.tab){tab=d.tab;filter='all';query='';render();scrollTo(0,0)}
   else if(d.who!==undefined){who=d.who;render()}
+  else if(d.help){open={type:'help',g:d.help};$('panel').scrollTop=0;sheet();$('panel').scrollTop=0}
+  else if(d.za){zaView=d.za;render();scrollTo(0,0)}
+  else if(d.donut!==undefined){donutType=d.donut;render();$('cand').scrollIntoView({block:'center'})}
+  else if(d.stock!==undefined){const k=me().id+'|'+d.stock,n=Math.max(0,(st.donuts?.[k]||0)+ +d.d);st.donuts=st.donuts||{};if(n)st.donuts[k]=n;else delete st.donuts[k];save();render()}
+  else if(d.hyper){hyperOnly=d.hyper==='true';render()}
+  else if(d.hunt){open={type:'mon',s:+d.hunt,g:'za',f:d.hf};$('panel').scrollTop=0;sheet()}
   else if(d.filter){filter=d.filter;render()}
   else if(d.s){open={type:'mon',s:+d.s,g:tab==='all'||tab==='show'?null:tab,f:''};$('panel').scrollTop=0;sheet()}
   else if(d.edit){open.g=d.edit;open.f='';$('panel').scrollTop=0;sheet()}
@@ -192,11 +289,12 @@ document.addEventListener('input',e=>{
   else if(t.dataset.memo){if(t.value)st.memos[t.dataset.memo]=t.value;else delete st.memos[t.dataset.memo];save()}
 });
 document.addEventListener('change',async e=>{
+  if(e.target.id==='anywhere'){anywhere=e.target.checked;render();return}
   if(e.target.id!=='file'||!e.target.files[0])return;
   try{
-    const {app,accounts,counts,memos}=JSON.parse(await e.target.files[0].text());
+    const {app,accounts,counts,memos,donuts,odds:saved}=JSON.parse(await e.target.files[0].text());
     if(app!=='shiny'||!accounts.every(a=>/^a\d+$/.test(a.id)&&typeof a.name==='string')||!Object.values(counts).every(Number.isInteger))throw 0;
-    pending={accounts,counts,memos:memos||{}};open={type:'restore'};sheet();
+    pending={odds:saved||{},accounts,counts,memos:memos||{},donuts:Object.fromEntries(Object.entries(donuts||{}).filter(([,n])=>Number.isInteger(n)))};open={type:'restore'};sheet();
   }catch(x){alert('이 앱의 백업 파일이 아니에요.')}
   e.target.value='';
 });
