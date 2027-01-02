@@ -43,6 +43,9 @@ nav button.on{background:var(--tint);color:var(--ink);border-top-color:var(--mai
 .acc b{min-width:28px;text-align:center}
 .sub{color:var(--sub);font-size:13px}
 .item.have.away{border-style:dashed}
+.step{display:flex;gap:8px;align-items:center;margin:8px 0}.step>div{min-width:0}
+button.more{display:flex;justify-content:space-between;gap:8px;width:100%;border:0;background:none;padding:6px 0;text-align:left}
+.tag{font-size:11px;border:1px solid var(--main);color:var(--main);border-radius:4px;padding:0 5px;font-weight:700;white-space:nowrap}
 .calclink{display:block;text-align:center;font-weight:700;text-decoration:none;color:var(--main);border:2px solid var(--main);border-radius:10px;padding:8px;margin-bottom:8px;background:var(--card)}
 [hidden]{display:none!important}
 .dep{padding:0 0 4px 8px}.dep .chk{margin:6px 0}
@@ -110,8 +113,9 @@ const favBtn=(s,cls='')=>`<button class="fav ${cls} ${st.fav?.[s]?'on':''}" data
 const formName=k=>k?D.forms[k][0]:'기본';
 
 function render(){
-  $('nav').innerHTML=[['show','진열장'],['all','전국'],...D.games.map(g=>[g.id,g.short])].map(([id,l])=>`<button data-tab="${id}" class="${tab===id?'on':''}">${l}</button>`).join('');
+  $('nav').innerHTML=[['show','진열장'],['road','나아갈<br>길'],['all','전국'],...D.games.map(g=>[g.id,g.short])].map(([id,l])=>`<button data-tab="${id}" class="${tab===id?'on':''}">${l}</button>`).join('');
   if(tab==='show')return showcase();
+  if(tab==='road')return roadPage();
   if(tab==='za'&&zaView==='donut')return donutPage();
   const T=totals(),g=tab==='all'?null:game(tab);
   const ids=g?g.s.flatMap(x=>x.l.map(e=>e[1])):D.species.map((_,i)=>i+1);
@@ -177,11 +181,11 @@ const me=()=>st.accounts.find(a=>a.id===who)||st.accounts[0];
 const stock=t=>st.donuts?.[me().id+'|'+t]||0;
 const zaTabs=()=>`<div class="row">${[['dex','도감'],['donut','🍩 도넛']].map(([id,l])=>`<button data-za="${id}" class="${zaView===id?'on':''}">${l}</button>`).join('')}</div>`;
 function candidates(){
-  const g=game('za'),list=hyperOnly?g.hyper:g.s.flatMap(x=>x.l.map(e=>e[1])),out=[];
+  const g=game('za'),list=hyperOnly?Object.keys(g.space).map(Number):g.s.flatMap(x=>x.l.map(e=>e[1])),out=[];
   const has=(s,f)=>Object.keys(st.counts).some(k=>{const [gm,sp,fm,a]=k.split('|');return +sp===s&&fm===f&&(anywhere||gm==='za')&&(!who||a===who)});
   for(const s of [...list].sort((a,b)=>a-b)){
     if(g.locked.includes(s))continue;
-    for(const f of [...(g.nobase.includes(s)?[]:['']),...(g.f[s]||[])]){
+    for(const f of hyperOnly?Object.keys(g.space[s]):[...(g.nobase.includes(s)?[]:['']),...(g.f[s]||[])]){
       const types=f?D.forms[f][1]:D.species[s-1][1];
       if((!donutType||types.includes(donutType))&&!has(s,f))out.push({s,f,types});
     }
@@ -196,11 +200,125 @@ function donutPage(){
   h+=DT.map(t=>`<div class="acc ${donutType===t?'sel':''}"><button class="pickt" data-donut="${t}"><span class="ty" style="background:${COLOR[t]||'#1746c7'}">${typeName(t)}</span></button><button data-stock="${t}" data-d="-1" aria-label="${typeName(t)} 빼기">−</button><b>${stock(t)}</b><button data-stock="${t}" data-d="1" aria-label="${typeName(t)} 더하기">＋</button></div>`).join('');
   const l=candidates();
   h+=`<h2 id="cand">${typeName(donutType)} · 미보유 ${l.length}마리</h2>
-  <div class="row">${[[true,'이차원도감'],[false,'ZA 전체']].map(([v,t])=>`<button data-hyper="${v}" class="${hyperOnly===v?'on':''}">${t}</button>`).join('')}</div>
+  <div class="row">${[[true,'이차원 출현'],[false,'ZA 전체']].map(([v,t])=>`<button data-hyper="${v}" class="${hyperOnly===v?'on':''}">${t}</button>`).join('')}</div>
   <label class="chk"><input type="checkbox" id="anywhere" ${anywhere?'checked':''}>다른 버전·HOME에 있는 것도 빼기</label>
   <p class="sub">Lv.3은 타입이 맞는 첫 포켓몬이 확정 이로치예요. 이로치가 안 나오는 전설·환상은 뺐어요.</p>`;
   h+=l.map(({s,f,types})=>`<button class="item" data-hunt="${s}" data-hf="${f}">${img(f?D.forms[f][2]:s)}<span class="nm">${D.species[s-1][0]}${f?' <small>('+formName(f)+')</small>':''}<br>${badges(types)}</span></button>`).join('')||'<p class="sub">남은 포켓몬이 없어요!</p>';
   $('main').innerHTML=h;
+}
+// ── 나아갈 길 ──
+let EVO,roadView='evo',roadOpen='';
+const REGION_ONLY={862:'galar',863:'galar',864:'galar',865:'galar',866:'galar',867:'galar',903:'hisui',904:'hisui',980:'paldea'};
+const RN={alola:'알로라',galar:'가라르',hisui:'히스이',paldea:'팔데아'};
+const regionOf=f=>f?Object.keys(RN).find(r=>f.split('-').includes(r))||'':'';
+const nameOf=s=>D.species[s-1][0];
+const regForm=(s,r)=>r&&Object.keys(D.forms).find(k=>D.forms[k][2]&&regionOf(k)===r&&(D.games.find(g=>g.id==='home').f[s]||[]).includes(k));
+const kids=s=>Object.keys(EVO).map(Number).filter(c=>EVO[c][0]===s);
+// s(지역 모습 r)에서 진화해 갈 수 있는 모든 모습과 거기까지의 단계
+function reach(s,r,path=[]){
+  return kids(s).flatMap(c=>{
+    if(REGION_ONLY[c]?r!==REGION_ONLY[c]:r&&!regForm(c,r))return [];
+    const nr=regForm(c,r)?r:'',p=[...path,{c,text:(r&&EVO[c][2]?.[r])||EVO[c][1]}];
+    return [{s:c,r:nr,path:p},...reach(c,nr,p)];
+  });
+}
+// 우선순위 순서대로, 겹치지 않게 최대한 많이 짝짓기
+function assign(targets,slotsOf,cap){
+  const used={};
+  const take=(t,seen)=>{for(const k of slotsOf(t)){if(seen.has(k))continue;seen.add(k);used[k]=used[k]||[];
+    if(used[k].length<cap[k]){used[k].push(t);return true}
+    for(let i=0;i<used[k].length;i++)if(take(used[k][i],seen)){used[k][i]=t;return true}}return false};
+  targets.forEach(t=>take(t,new Set()));
+  return Object.entries(used).flatMap(([k,l])=>l.map(t=>[k,t]));
+}
+const inGame=(g,s,r)=>g.s.some(x=>x.l.some(e=>e[1]===s))&&(!r||(g.f[s]||[]).some(f=>regionOf(f)===r));
+const accName=id=>st.accounts.find(a=>a.id===id)?.name||'';
+function evoPlan(){
+  const T=totals(),groups={};
+  for(const [k,n] of Object.entries(st.counts)){const [g,s,f,a]=k.split('|');if(who&&a!==who)continue;
+    const key=s+'|'+regionOf(f),o=groups[key]||(groups[key]={key,s:+s,r:regionOf(f),n:0,at:[]});o.n+=n;o.at.push({g,a,n,home:g==='home'?n:stored(k)})}
+  const list=[];
+  for(const o of Object.values(groups)){
+    if((T[o.s]?.total||0)<2)continue;
+    o.spare=Math.min(o.n,T[o.s].total-1);
+    o.to=reach(o.s,o.r).filter(x=>!T[x.s]);
+    if(o.to.length)list.push(o);
+  }
+  list.sort((a,b)=>a.s-b.s);
+  const missing=[...new Set(list.flatMap(o=>o.to.map(x=>x.s)))];
+  const cap=Object.fromEntries(list.map(o=>[o.key,o.spare]));
+  // 같은 종의 여분은 지역 모습이 달라도 한 마리를 남깁니다
+  for(const s of new Set(list.map(o=>o.s))){let left=T[s].total-1;for(const o of list.filter(o=>o.s===s)){cap[o.key]=Math.min(o.spare,left);left-=cap[o.key]}}
+  const fill=assign(missing,t=>list.filter(o=>o.to.some(x=>x.s===t)).map(o=>o.key),cap).length;
+  return {list:list.filter(o=>cap[o.key]).map(o=>Object.assign(o,{spare:cap[o.key]})),fill};
+}
+function whereText(o,x){
+  const here=[...new Set(o.at.filter(a=>a.g!=='home'&&a.n>a.home&&inGame(game(a.g),x.s,x.r)).map(a=>game(a.g).name))];
+  if(here.length)return `✓ ${here.join(', ')}에서 바로 진화`;
+  const can=D.games.filter(g=>g.id!=='home'&&inGame(g,x.s,x.r)).map(g=>g.name);
+  return can.length?`HOME을 거쳐 ${can.join(', ')}에서 진화`:'';
+}
+function evoHtml(p){
+  if(!p.list.length)return '<p class="sub">지금은 여분을 진화시켜 채울 칸이 없어요. 2마리 이상인 미진화체가 생기면 여기에 나와요.</p>';
+  return '<p class="sub">1마리는 남기고 여분만 진화시켜요. 이로치는 진화해도 이로치예요.</p>'+p.list.map(o=>{
+    const at=o.at.map(a=>`${game(a.g).name} · ${esc(accName(a.a))} ${a.n}마리${a.home&&a.g!=='home'?' (HOME '+a.home+')':''}`).join('<br>');
+    return `<div class="result"><div class="rh"><button class="go" data-s="${o.s}">${img(o.r?D.forms[regForm(o.s,o.r)]?.[2]||o.s:o.s)}<b>${nameOf(o.s)}${o.r?' <small>('+RN[o.r]+')</small>':''}</b></button><span class="cnt">여분 ${o.spare}</span></div>
+    <p class="sub">${at}</p>
+    ${o.to.length>o.spare?`<p><b>아래 ${o.to.length}칸 중 ${o.spare}칸을 채울 수 있어요</b></p>`:''}
+    ${o.to.map(x=>{const f=x.r&&regForm(x.s,x.r);return `<div class="step">${img(f?D.forms[f][2]:x.s,'dim')}<div><b>${nameOf(x.s)}</b><br>${x.path.map(q=>`<span class="sub">→ ${x.path.length>1?nameOf(q.c)+': ':''}${q.text}</span>`).join('<br>')}<br><span class="sub">${whereText(o,x)}</span></div></div>`}).join('')}</div>`;
+  }).join('')+'<p class="sub">진화 조건은 작품마다 다를 수 있어요. 아르세우스에서는 통신교환 대신 연결의끈 같은 도구를 써요. 진화한 뒤에는 도감에서 원래 포켓몬 −1, 진화한 포켓몬 ＋1로 기록해 주세요.</p>';
+}
+// 도넛: 이차원도감 미보유 종 ↔ 가진 도넛
+function zaTargets(){
+  const T=totals(),g=game('za');
+  return Object.keys(g.space).map(Number).filter(s=>!T[s]&&g.hunt.includes(s)).map(s=>{
+    const forms=Object.entries(g.space[s]).map(([f,star])=>({f,star,types:f?D.forms[f][1]:D.species[s-1][1]}));
+    const others=D.games.filter(x=>x.id!=='za'&&x.id!=='home'&&x.hunt?.includes(s));
+    const next=reach(s,regionOf(forms[0]?.f)).filter(x=>!T[x.s]);
+    return {s,forms,others,next};
+  }).sort((a,b)=>(a.others.length>0)-(b.others.length>0)||b.next.length-a.next.length||a.s-b.s);
+}
+const dBadge=t=>`<span class="ty" style="background:${COLOR[t]||'#1746c7'}">${typeName(t)} 도넛</span>`;
+function donutPlan(){
+  const targets=zaTargets(),cap={};
+  for(const [k,n] of Object.entries(st.donuts||{})){const [a,t]=k.split('|');if((!who||a===who)&&st.accounts.some(x=>x.id===a))cap[k]=n}
+  const typesOf=c=>[...new Set(c.forms.flatMap(f=>f.types))];
+  // 타입이 정해진 도넛을 먼저 쓰고, '모든 타입'은 남는 곳에
+  const slots=c=>Object.keys(cap).filter(k=>{const t=k.split('|')[1];return !t||typesOf(c).includes(t)}).sort((a,b)=>(a.split('|')[1]==='')-(b.split('|')[1]===''));
+  const plan=assign(targets,slots,cap).sort((a,b)=>targets.indexOf(a[1])-targets.indexOf(b[1]));
+  const have=Object.values(cap).reduce((a,b)=>a+b,0);
+  return {targets,plan,have,typesOf};
+}
+function donutHtml(p){
+  const best=Object.keys(COLOR).map(t=>[t,p.targets.filter(c=>p.typesOf(c).includes(t)).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]).slice(0,3);
+  let h='<p class="sub">반짝 Lv.3 도넛은 DLC 이차원공간에서만 적용돼요. 타입이 맞는 첫 포켓몬이 이로치라서, 그 타입이 목표 하나뿐인 곳이 좋아요.</p>';
+  if(!p.targets.length)return h+'<p>이차원에서 만날 수 있는 이로치를 모두 모았어요!</p>';
+  h+=p.plan.map(([k,c])=>{
+    const [a,t]=k.split('|'),pick=c.forms.find(x=>!t||x.types.includes(t))||c.forms[0],f=pick.f;
+    return `<div class="result"><p>${dBadge(t)} <span class="sub">${esc(accName(a))}</span></p><div class="step">${img(f?D.forms[f][2]:c.s)}<div><button class="go" data-hunt="${c.s}" data-hf="${f}"><b>${nameOf(c.s)}${f?' <small>('+formName(f)+')</small>':''}</b></button><br>${badges(pick.types)} <span class="tag">차원문 ★${pick.star}</span><br>
+    <span class="sub">${c.others.length?'다른 버전에서도 가능: '+c.others.map(x=>x.short).join(', '):'★ 다섯 게임 중 Z-A에서만 잡을 수 있어요'}${c.next.length?`<br>더 잡아 진화하면 ${c.next.map(x=>nameOf(x.s)).join(', ')}도 채워요`:''}</span></div></div></div>`;
+  }).join('');
+  if(p.have>p.plan.length)h+=`<p class="sub">도넛 ${p.have-p.plan.length}개는 맞는 미보유 대상이 없거나 남아요.</p>`;
+  if(!p.have)h+='<p><b>도넛 인벤토리가 비어 있어요.</b></p>';
+  if(best.length)h+=`<h2>다음에 만들면 좋은 도넛</h2>${best.map(([t,n])=>`<div class="acc"><span>${dBadge(t)}</span><span class="sub">미보유 ${n}종</span></div>`).join('')}`;
+  return h+'<div class="row"><button data-goza="1">🍩 도넛 인벤토리 열기</button></div>';
+}
+function huntHtml(){
+  const T=totals(),games=D.games.filter(g=>g.id!=='home');
+  const rows=games.map(g=>{const miss=g.hunt.filter(s=>!T[s]),only=miss.filter(s=>games.every(x=>x===g||!x.hunt.includes(s)));return {g,miss,only}}).filter(x=>x.miss.length).sort((a,b)=>b.only.length-a.only.length||b.miss.length-a.miss.length);
+  const none=D.species.map((_,i)=>i+1).filter(s=>!T[s]&&!games.some(g=>g.hunt.includes(s)));
+  const chips=l=>`<div class="row">${l.map(s=>`<button data-s="${s}">${nameOf(s)}</button>`).join('')}</div>`;
+  const block=(id,title,sub,body)=>`<div class="result"><button class="more" data-more="${id}" aria-expanded="${roadOpen===id}"><b>${title}</b><span class="sub">${sub} ${roadOpen===id?'▲':'▼'}</span></button>${roadOpen===id?body():''}</div>`;
+  return '<p class="sub">‘전용’은 다섯 게임 중 그 게임에서만 잡을 수 있는 종이에요. 전용이 많은 순서예요.</p>'+
+    rows.map(({g,miss,only})=>block(g.id,g.name,`남은 ${miss.length} · 전용 ${only.length}`,()=>(only.length?'<h2>전용</h2>'+chips(only):'')+(miss.length>only.length?'<h2>다른 게임에서도 가능</h2>'+chips(miss.filter(s=>!only.includes(s))):''))).join('')+
+    (none.length?block('none','다른 방법이 필요해요',`${none.length}종`,()=>'<p class="sub">이벤트·배포, HOME 도감 보상, 다른 게임이나 진화 등이 필요해요.</p>'+chips(none)):'');
+}
+function roadPage(){
+  const T=totals(),have=Object.keys(T).length,e=evoPlan(),d=donutPlan();
+  $('head').innerHTML=`<h1><span>🧭 나아갈 길</span><span>${have} / ${D.species.length}</span></h1><div class="bar"><i style="width:${have/D.species.length*100}%"></i></div>
+  <div class="sub">100%까지 ${D.species.length-have}종</div>${whoBar()}
+  <div class="row">${[['evo',`진화 ${e.fill}칸`],['donut',`🍩 도넛 ${d.plan.length}`],['hunt','헌팅']].map(([id,l])=>`<button data-road="${id}" class="${roadView===id?'on':''}" style="flex:1">${l}</button>`).join('')}</div>`;
+  $('main').innerHTML=roadView==='evo'?evoHtml(e):roadView==='donut'?donutHtml(d):huntHtml();
 }
 function showcase(){
   const T=totals(),mine=Object.entries(st.counts).filter(([k])=>!who||k.endsWith('|'+who));
@@ -315,13 +433,16 @@ document.addEventListener('click',e=>{
   if(d.tab){tab=d.tab;filter='all';query='';render();scrollTo(0,0)}
   else if(d.who!==undefined){who=d.who;render()}
   else if(d.help){open={type:'help',g:d.help};$('panel').scrollTop=0;sheet();$('panel').scrollTop=0}
+  else if(d.road){roadView=d.road;render();scrollTo(0,0)}
+  else if(d.goza){tab='za';zaView='donut';render();scrollTo(0,0)}
+  else if(d.more){roadOpen=roadOpen===d.more?'':d.more;const y=scrollY;render();scrollTo(0,y)}
   else if(d.za){zaView=d.za;render();scrollTo(0,0)}
   else if(d.donut!==undefined){donutType=d.donut;render();$('cand').scrollIntoView({block:'center'})}
   else if(d.stock!==undefined){const k=me().id+'|'+d.stock,n=Math.max(0,(st.donuts?.[k]||0)+ +d.d);st.donuts=st.donuts||{};if(n)st.donuts[k]=n;else delete st.donuts[k];save();render()}
   else if(d.hyper){hyperOnly=d.hyper==='true';render()}
   else if(d.hunt){open={type:'mon',s:+d.hunt,g:'za',f:d.hf};$('panel').scrollTop=0;sheet()}
   else if(d.filter){filter=d.filter;render()}
-  else if(d.s){open={type:'mon',s:+d.s,g:tab==='all'||tab==='show'?null:tab,f:''};$('panel').scrollTop=0;sheet()}
+  else if(d.s){open={type:'mon',s:+d.s,g:['all','show','road'].includes(tab)?null:tab,f:''};$('panel').scrollTop=0;sheet()}
   else if(d.edit){open.g=d.edit;open.f='';$('panel').scrollTop=0;sheet()}
   else if(d.form!==undefined){open.f=d.form;sheet()}
   else if(d.key){const n=Math.max(0,(st.counts[d.key]||0)+ +d.d);if(n)st.counts[d.key]=n;else delete st.counts[d.key];if(st.home?.[d.key]>n){if(n)st.home[d.key]=n;else delete st.home[d.key]}save();sheet()}
@@ -354,7 +475,7 @@ document.addEventListener('change',async e=>{
   }catch(x){alert('이 앱의 백업 파일이 아니에요.')}
   e.target.value='';
 });
-fetch('data.json').then(r=>r.json()).then(d=>{D=d;st=load();render();if(!st.accounts.length){open={type:'accounts'};sheet()}}).catch(()=>{$('main').textContent='불러오지 못했어요. 인터넷에 연결한 뒤 다시 열어 주세요.'});
+Promise.all(['data.json','evo.json'].map(f=>fetch(f).then(r=>r.json()))).then(([d,evo])=>{D=d;EVO=evo;st=load();render();if(!st.accounts.length){open={type:'accounts'};sheet()}}).catch(()=>{$('main').textContent='불러오지 못했어요. 인터넷에 연결한 뒤 다시 열어 주세요.'});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
 </script>
