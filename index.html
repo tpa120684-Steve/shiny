@@ -87,7 +87,7 @@ const KEY='shiny-v1';
 const COLOR={'노말':'#6b6e70','불꽃':'#c4461a','물':'#2566c8','풀':'#2f7d32','전기':'#8a6d00','얼음':'#1d7f8c','격투':'#a8323a','독':'#7b3fa0','땅':'#8a5a2b','비행':'#5a6fb5','에스퍼':'#c2356e','벌레':'#6b7a12','바위':'#7d6e3f','고스트':'#564a8c','드래곤':'#3b3fc4','악':'#4a3f3a','강철':'#4f6b7a','페어리':'#b0468c'};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let D,st,tab='show',filter='all',query='',who='',open=null,pending=null;
+let D,st,tab='show',filter='all',query='',who='',open=null,pending=null,pendingCalc=null;
 const fresh=()=>({accounts:[],counts:{},memos:{}});
 function load(){const t=localStorage.getItem(KEY);return t?JSON.parse(t):fresh()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){alert('저장하지 못했어요. 아이폰 저장 공간을 확인해 주세요.')}}
@@ -305,7 +305,7 @@ function sheet(){
 }
 function setHome(k,n){st.home=st.home||{};n=Math.max(0,Math.min(n,st.counts[k]||0));if(n)st.home[k]=n;else delete st.home[k];save()}
 async function backup(){
-  const file=new File([JSON.stringify({app:'shiny',...st})],'이로치백업_'+new Date().toLocaleDateString('sv')+'.json',{type:'application/json'});
+  const file=new File([JSON.stringify({app:'shiny',...st,calc:JSON.parse(localStorage.getItem('shiny-calc-v1')||'null')})],'이로치백업_'+new Date().toLocaleDateString('sv')+'.json',{type:'application/json'});
   if(navigator.canShare&&navigator.canShare({files:[file]}))return navigator.share({files:[file]}).catch(()=>{});
   const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();
 }
@@ -333,7 +333,7 @@ document.addEventListener('click',e=>{
   else if(d.act==='add'){const name=$('newname').value.trim();if(!name)return $('newname').focus();st.accounts.push({id:'a'+Date.now(),name});save();sheet();render()}
   else if(d.act==='backup')backup();
   else if(d.act==='restore')$('file').click();
-  else if(d.act==='apply'){st=pending;save();open=null;sheet();render()}
+  else if(d.act==='apply'){st=pending;if(pendingCalc)localStorage.setItem('shiny-calc-v1',JSON.stringify(pendingCalc));save();open=null;sheet();render()}
 });
 document.addEventListener('input',e=>{
   const t=e.target;
@@ -348,9 +348,9 @@ document.addEventListener('change',async e=>{
   if(e.target.id==='anywhere'){anywhere=e.target.checked;render();return}
   if(e.target.id!=='file'||!e.target.files[0])return;
   try{
-    const {app,accounts,counts,memos,donuts,odds:saved,home,fav}=JSON.parse(await e.target.files[0].text());
+    const {app,accounts,counts,memos,donuts,odds:saved,home,fav,calc}=JSON.parse(await e.target.files[0].text());
     if(app!=='shiny'||!accounts.every(a=>/^a\d+$/.test(a.id)&&typeof a.name==='string')||!Object.values(counts).every(Number.isInteger))throw 0;
-    pending={home:Object.fromEntries(Object.entries(home||{}).filter(([,n])=>Number.isInteger(n))),fav:Object.fromEntries(Object.keys(fav||{}).filter(k=>+k>0&&+k<=D.species.length).map(k=>[k,1])),odds:saved||{},accounts,counts,memos:memos||{},donuts:Object.fromEntries(Object.entries(donuts||{}).filter(([,n])=>Number.isInteger(n)))};open={type:'restore'};sheet();
+    pendingCalc=calc&&Array.isArray(calc.saved)?calc:null;pending={home:Object.fromEntries(Object.entries(home||{}).filter(([,n])=>Number.isInteger(n))),fav:Object.fromEntries(Object.keys(fav||{}).filter(k=>+k>0&&+k<=D.species.length).map(k=>[k,1])),odds:saved||{},accounts,counts,memos:memos||{},donuts:Object.fromEntries(Object.entries(donuts||{}).filter(([,n])=>Number.isInteger(n)))};open={type:'restore'};sheet();
   }catch(x){alert('이 앱의 백업 파일이 아니에요.')}
   e.target.value='';
 });

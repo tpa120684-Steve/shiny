@@ -37,6 +37,10 @@ td b{font-size:15px}
 .chk{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-height:38px}
 .chk input{width:20px;height:20px;min-height:0}
 details summary{cursor:pointer;font-weight:700;padding:4px 0}
+[hidden]{display:none!important}
+.tag{display:inline-block;font-size:11px;border:1px solid var(--main);color:var(--main);border-radius:4px;padding:0 5px;font-weight:700}
+.moves{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:6px;font-size:14px}
+.moves>span{border:1px solid var(--line);border-radius:8px;padding:4px 6px}
 #sheet{position:fixed;inset:0;z-index:5;background:#0008}
 #sheet[hidden]{display:none}
 #panel{position:absolute;left:0;right:0;top:calc(40px + env(safe-area-inset-top));bottom:0;background:var(--bg);border-radius:16px 16px 0 0;padding:12px;display:flex;flex-direction:column;gap:8px}
@@ -58,7 +62,7 @@ const ST=[['hp','HP'],['atk','공격'],['def','방어'],['spa','특공'],['spd',
 const badge=t=>`<span class="ty" style="background:${COLOR[t]}">${TKO[t]||t}</span>`;
 const CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
 const cho=s=>[...s].map(c=>{const n=c.charCodeAt(0)-44032;return n<0||n>11171?c:CHO[n/588|0]}).join('');
-let N,S,pick=null,gen;
+let N,S,pick=null,gen,view='calc',edit=null,armed='',find='';
 const champ=()=>S.mode!=='sv',GI=()=>champ()?0:9;
 const LIM=()=>champ()?{max:32,total:66}:{max:252,total:510};
 const blank=(species,move)=>({species,move,ability:E.SPECIES[GI()][species].abilities?.[0]||'',item:'',nature:'Serious',level:50,evs:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0},ivs:{hp:31,atk:31,def:31,spa:31,spd:31,spe:31},boosts:{atk:0,def:0,spa:0,spd:0,spe:0},status:'',tera:'',hpPct:100,abilityOn:false,allies:0,tailwind:false,crit:false,hits:0,power:''});
@@ -75,7 +79,59 @@ function start(){
   if(old){Object.assign(S,old);if(!old.mode){S.keep={sv:{a:old.a,d:old.d}};delete S.a;delete S.d;S.mode='champ';S.saved.forEach(x=>x.mode='sv')}}
   const m=S.mode;if(S.a){S.keep[m]={a:S.a,d:S.d};delete S.a;delete S.d}
   setMode(m);
+  if(!S.pockets?.length)S.pockets=[{id:'p1',name:'기본 포켓'}];
+  S.saved=S.saved.filter(x=>x&&N.species[x.species]&&E.SPECIES[x.mode==='sv'?9:0][x.species]);
+  S.saved.forEach((x,i)=>{x.id=x.id||'m'+Date.now()+'-'+i;x.mode=x.mode==='sv'?'sv':'champ';x.moves=x.moves||[x.move||'','','',''];x.nick=x.nick||'';x.memo=x.memo||'';if(!S.pockets.some(k=>k.id===x.pid))x.pid=S.pockets[0].id});
+  if(!S.pockets.some(k=>k.id===S.cur))S.cur=S.pockets[0].id;
+  save();
 }
+const copy=x=>JSON.parse(JSON.stringify(x));
+function openEditor(src,index){
+  if(src.mode&&src.mode!==S.mode)setMode(src.mode);
+  S.e=Object.assign(blank(src.species,src.move||''),copy(src),{mode:S.mode});
+  S.e.moves=S.e.moves||[S.e.move||'','','',''];S.e.nick=S.e.nick||'';S.e.memo=S.e.memo||'';S.e.pid=S.e.pid||S.cur;
+  S.e.boosts={atk:0,def:0,spa:0,spd:0,spe:0};
+  edit={index};view='edit';armed='';render();scrollTo(0,0);
+}
+const evText=p=>ST.filter(([k])=>+p.evs[k]).map(([k,l])=>`${l} ${p.evs[k]}`).join(' · ')||'노력치 없음';
+function monCard(x){
+  const moves=x.moves.filter(Boolean),s=E.SPECIES[x.mode==='sv'?9:0][x.species];
+  return `<div class="card"><button class="mon" data-edit="${x.id}"><img alt="" src="${SPR}${N.species[x.species][1]}.png" onerror="this.style.visibility='hidden'"><span>${esc(x.nick||monName(x.species))}${x.nick?` <span class="sub">${monName(x.species)}</span>`:''}<br>${s.types.map(badge).join('')}<span class="tag">${x.mode==='sv'?'SV':'포챔스'}</span></span></button>
+  <div class="sub">${ko('natures',x.nature)} · ${x.ability?ko('abilities',x.ability):'특성 없음'} · ${x.item?ko('items',x.item):'도구 없음'}</div>
+  <div class="sub">${evText(x)}</div>
+  <div class="moves">${moves.map(m=>`<span>${badge(E.MOVES[x.mode==='sv'?9:0][m]?.type||'???')}${ko('moves',m)}</span>`).join('')||'<span class="sub">기술 미설정</span>'}</div>
+  ${x.memo?`<div class="sub">📝 ${esc(x.memo)}</div>`:''}
+  <div class="row"><button data-load="${x.id}" data-to="a">공격에</button><button data-load="${x.id}" data-to="d">방어에</button><button data-edit="${x.id}">수정</button><button data-dup="${x.id}">복제</button><button data-rm="${x.id}">${armed===x.id?'정말 삭제':'삭제'}</button></div></div>`;
+}
+function pocketList(){
+  const q=find.trim(),list=S.saved.filter(x=>x.pid===S.cur&&(!q||[x.nick,monName(x.species),...x.moves.map(m=>m?ko('moves',m):'')].some(t=>t.includes(q)||cho(t).includes(q))));
+  $('plist').innerHTML=list.map(monCard).join('')||`<p class="sub">${q?'검색 결과가 없어요.':'아직 비어 있어요. “＋ 포켓몬 등록”을 눌러 주세요.'}</p>`;
+}
+function pocketView(){
+  const cur=S.pockets.find(k=>k.id===S.cur),n=id=>S.saved.filter(x=>x.pid===id).length;
+  $('main').innerHTML=tabs()+`<div class="row">${S.pockets.map(k=>`<button data-pocket="${k.id}" class="${k.id===S.cur?'on':''}">${esc(k.name)} ${n(k.id)}</button>`).join('')}<button data-newpocket="1">＋ 새 포켓</button></div>
+  <div class="card" style="margin-top:10px"><div class="g"><label>포켓 이름</label><input type="text" id="pname" maxlength="20" value="${esc(cur.name)}"></div>
+  ${S.pockets.length>1&&!n(cur.id)?`<div class="row"><button data-delpocket="${cur.id}">빈 포켓 삭제</button></div>`:''}</div>
+  <div class="row" style="margin:0 0 10px"><button class="on" data-new="1">＋ 포켓몬 등록</button></div>
+  <input type="search" id="find" placeholder="별명·이름·기술 검색" value="${esc(find)}" style="width:100%;margin-bottom:10px"><div id="plist"></div>`;
+  pocketList();
+}
+function editView(){
+  const p=S.e,s=sp(p);
+  $('main').innerHTML=`<div class="card"><h2>${edit.index===null?'포켓몬 등록':'포켓몬 수정'}<span class="tag">${champ()?'포챔스':'SV'}</span></h2>
+  <button class="mon" data-pick="species" data-p="e"><img alt="" src="${SPR}${N.species[p.species][1]}.png" onerror="this.style.visibility='hidden'"><span>${monName(p.species)}<br>${s.types.map(badge).join('')}</span></button>
+  <div class="g"><label>별명</label><input type="text" data-p="e" data-f="nick" maxlength="20" value="${esc(p.nick)}" placeholder="선택 입력">
+  ${sel('e','pid',S.pockets.map(k=>[k.id,esc(k.name)]),'포켓')}
+  ${[0,1,2,3].map(i=>`<label>기술 ${i+1}</label><button data-pick="moves" data-p="e" data-slot="${i}">${p.moves[i]?badge(E.MOVES[GI()][p.moves[i]]?.type||'???')+esc(ko('moves',p.moves[i])):'없음'}</button>`).join('')}
+  <label>특성</label>${btn('e','abilities',p.ability?ko('abilities',p.ability):'없음')}
+  <label>도구</label>${btn('e','items',p.item?ko('items',p.item):'없음')}
+  ${sel('e','nature',Object.keys(E.NATURES).map(n=>[n,natureLabel(n)]),'성격')}
+  ${champ()?'':sel('e','tera',[['','안 함'],...Object.keys(TKO).map(t=>[t,TKO[t]])],'테라스탈')+`<label>레벨</label><input type="number" inputmode="numeric" min="1" max="100" data-p="e" data-f="level" value="${p.level}">`}
+  <label>메모</label><input type="text" data-p="e" data-f="memo" maxlength="100" value="${esc(p.memo)}" placeholder="역할, 상대법 등"></div>
+  ${stats('e',true)}
+  <div class="row"><button class="on" data-saveedit="1">저장</button><button data-cancel="1">취소</button></div></div>`;
+}
+const tabs=()=>`<div class="row" style="margin:0 0 10px">${[['calc','⚔️ 계산기'],['pocket',`🎒 내 포켓 (${S.saved.length})`]].map(([v,l])=>`<button data-view="${v}" class="${view===v?'on':''}" style="flex:1">${l}</button>`).join('')}</div>`;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const sp=p=>E.SPECIES[GI()][p.species];
 const owns=n=>{const first=E.SPECIES[GI()][n].abilities?.[0];return [...new Set([...(first?[first]:[]),...(N.own?.[n]||[])])].filter(a=>E.ABILITIES[GI()].includes(a))};
@@ -119,11 +175,11 @@ function result(){
     return h+`<div class="sub">스피드 ${sa} vs ${sd} · ${order}</div>`;
   }catch(e){return `<div class="ko">이 조합은 계산하지 못했어요.</div><div class="sub">특성·도구·기술을 바꿔서 다시 시도해 주세요.</div>`}
 }
-function stats(k){
+function stats(k,noBoost){
   const p=S[k];let m;try{m=make(p)}catch(e){return ''}
   const b=sp(p).bs,bk={hp:'hp',atk:'at',def:'df',spa:'sa',spd:'sd',spe:'sp'};
   const total=Object.values(p.evs).reduce((x,y)=>x+(+y||0),0),L=LIM();
-  return `<table><tr><th></th><th>종족값</th><th>노력치</th>${champ()?'':'<th>개체값</th>'}<th>실수치</th><th>랭크</th></tr>${ST.map(([s,l])=>`<tr><th>${l}</th><td>${b[bk[s]]}</td><td><input type="number" inputmode="numeric" min="0" max="${L.max}" step="${champ()?1:4}" data-p="${k}" data-ev="${s}" value="${p.evs[s]}"></td>${champ()?'':`<td><input type="number" inputmode="numeric" min="0" max="31" data-p="${k}" data-iv="${s}" value="${p.ivs[s]}"></td>`}<td><b data-real="${k}-${s}">${m.rawStats[s]}</b></td><td>${s==='hp'?'':`<select data-p="${k}" data-boost="${s}" aria-label="${l} 랭크">${[6,5,4,3,2,1,0,-1,-2,-3,-4,-5,-6].map(v=>`<option value="${v}" ${p.boosts[s]===v?'selected':''}>${v>0?'+':''}${v}</option>`).join('')}</select>`}</td></tr>`).join('')}</table>
+  return `<table><tr><th></th><th>종족값</th><th>노력치</th>${champ()?'':'<th>개체값</th>'}<th>실수치</th>${noBoost?'':'<th>랭크</th>'}</tr>${ST.map(([s,l])=>`<tr><th>${l}</th><td>${b[bk[s]]}</td><td><input type="number" inputmode="numeric" min="0" max="${L.max}" step="${champ()?1:4}" data-p="${k}" data-ev="${s}" value="${p.evs[s]}"></td>${champ()?'':`<td><input type="number" inputmode="numeric" min="0" max="31" data-p="${k}" data-iv="${s}" value="${p.ivs[s]}"></td>`}<td><b data-real="${k}-${s}">${m.rawStats[s]}</b></td>${noBoost?'':`<td>${s==='hp'?'':`<select data-p="${k}" data-boost="${s}" aria-label="${l} 랭크">${[6,5,4,3,2,1,0,-1,-2,-3,-4,-5,-6].map(v=>`<option value="${v}" ${p.boosts[s]===v?'selected':''}>${v>0?'+':''}${v}</option>`).join('')}</select>`}</td>`}</tr>`).join('')}</table>
   <div class="sub" data-total="${k}">노력치 합 ${total} / ${L.total} (한 칸 최대 ${L.max})${total>L.total?' ⚠️ 초과':''}</div>`;
 }
 const NS={atk:'공격',def:'방어',spa:'특공',spd:'특방',spe:'스피드'};
@@ -134,9 +190,9 @@ const btn=(k,kind,text)=>`<button data-pick="${kind}" data-p="${k}">${esc(text)}
 const chk=(attr,on,label)=>`<label class="chk"><input type="checkbox" ${attr} ${on?'checked':''}>${label}</label>`;
 function card(k){
   const p=S[k],s=sp(p),atk=k==='a',mv=E.MOVES[GI()][p.move]||{};
-  return `<div class="card"><h2>${atk?'🗡 공격':'🛡 방어'}<button data-keep="${k}">내 포켓몬 저장</button></h2>
+  return `<div class="card"><h2>${atk?'🗡 공격':'🛡 방어'}<button data-keep="${k}">내 포켓에 저장</button></h2>
   <button class="mon" data-pick="species" data-p="${k}"><img alt="" src="${SPR}${N.species[p.species]?.[1]}.png" onerror="this.style.visibility='hidden'"><span>${monName(p.species)}<br>${s.types.map(badge).join('')}</span></button>
-  <div class="g">${atk?`<label>기술</label>${btn(k,'moves',ko('moves',p.move))}<label>위력</label><input type="number" inputmode="numeric" data-p="a" data-f="power" value="${p.power}" placeholder="기본 ${mv.bp??0} (직접 입력 가능)">${mv.multihit?sel(k,'hits',[[0,'기본'],[1,'1회'],[2,'2회'],[3,'3회'],[4,'4회'],[5,'5회'],[10,'10회']],'타수'):''}`:''}
+  ${atk&&p.moves?.some(Boolean)?`<div class="row" style="margin:0 0 8px">${p.moves.filter(Boolean).map(m=>`<button data-quick="${esc(m)}" class="${p.move===m?'on':''}">${ko('moves',m)}</button>`).join('')}</div>`:''}<div class="g">${atk?`<label>기술</label>${btn(k,'moves',ko('moves',p.move))}<label>위력</label><input type="number" inputmode="numeric" data-p="a" data-f="power" value="${p.power}" placeholder="기본 ${mv.bp??0} (직접 입력 가능)">${mv.multihit?sel(k,'hits',[[0,'기본'],[1,'1회'],[2,'2회'],[3,'3회'],[4,'4회'],[5,'5회'],[10,'10회']],'타수'):''}`:''}
   <label>특성</label>${btn(k,'abilities',p.ability?ko('abilities',p.ability):'없음')}
   <label>도구</label>${btn(k,'items',p.item?ko('items',p.item):'없음')}
   ${sel(k,'nature',Object.keys(E.NATURES).map(n=>[n,natureLabel(n)]),'성격')}
@@ -149,16 +205,19 @@ function card(k){
   ${stats(k)}</div>`;
 }
 function render(){
+  if(document.activeElement?.type==='number')document.activeElement.blur();
+  $('swap').hidden=view!=='calc';
+  if(view==='pocket')return pocketView();
+  if(view==='edit')return editView();
   const y=scrollY,open=$('fieldBox')?.open,f=S.f;
   const fs=(key,list,label)=>`<label>${label}</label><select data-fd="${key}">${opts(list,f[key]||'')}</select>`;
-  $('main').innerHTML=`<div class="row" style="margin:0 0 8px">${[['champ','포챔스 (노력치 32)'],['sv','SV (노력치 252)']].map(([m,l])=>`<button data-mode="${m}" class="${S.mode===m?'on':''}" aria-pressed="${S.mode===m}">${l}</button>`).join('')}</div><div id="result" aria-live="polite">${result()}</div>${card('a')}${card('d')}
+  $('main').innerHTML=tabs()+`<div class="row" style="margin:0 0 8px">${[['champ','포챔스 (노력치 32)'],['sv','SV (노력치 252)']].map(([m,l])=>`<button data-mode="${m}" class="${S.mode===m?'on':''}" aria-pressed="${S.mode===m}">${l}</button>`).join('')}</div><div id="result" aria-live="polite">${result()}</div>${card('a')}${card('d')}
   <div class="card"><details id="fieldBox" ${open?'open':''}><summary>날씨 · 필드 · 벽</summary><div class="g">
   ${fs('gameType',[['Singles','싱글'],['Doubles','더블']],'배틀')}
   ${fs('weather',[['','없음'],['Sun','쾌청'],['Rain','비'],['Sand','모래바람'],['Snow','눈'],['Harsh Sunshine','강한 햇살'],['Heavy Rain','강한 비'],['Strong Winds','난기류']],'날씨')}
   ${fs('terrain',[['','없음'],['Electric','일렉트릭'],['Grassy','그래스'],['Psychic','사이코'],['Misty','미스트']],'필드')}
   ${fs('spikes',[['0','없음'],['1','1겹'],['2','2겹'],['3','3겹']],'압정뿌리기')}</div>
   <div class="row">${[['reflect','리플렉터'],['light','빛의장막'],['veil','오로라베일'],['sr','스텔스록'],['help','도우미'],['guard','프렌드가드'],['gravity','중력'],['trick','트릭룸']].map(([k,l])=>chk(`data-fc="${k}"`,f[k],l)).join('')}</div></details></div>
-  <div class="card"><details ${S.saved.some(x=>x.mode===S.mode)?'':'open'}><summary>내 포켓몬 (${S.saved.filter(x=>x.mode===S.mode).length})</summary>${S.saved.map((x,i)=>x.mode!==S.mode?'':`<div class="row"><span style="flex:1"><b>${monName(x.species)}</b> <span class="sub">${x.move?ko('moves',x.move):''}</span></span><button data-load="${i}" data-to="a">공격에</button><button data-load="${i}" data-to="d">방어에</button><button data-rm="${i}" aria-label="삭제">✕</button></div>`).join('')||'<p class="sub">“내 포켓몬 저장”을 누르면 설정이 통째로 저장돼요.</p>'}</details></div>
   <p class="sub">${champ()?'포챔스: 레벨 50, 개체값 최대 고정, 노력치 한 칸 32 · 합 66. 배우는 기술 목록은 SV 기준이라 다를 수 있어요.':'SV(9세대) 기준이에요.'} 계산식: Smogon damage-calc (MIT). Z기술·다이맥스·ZA 규칙은 반영하지 않아요.</p>`;
   scrollTo(0,y);
 }
@@ -169,9 +228,14 @@ function showOpts(){
   else if(k==='moves'){const learn=(N.learn[p.species]||[]).filter(n=>E.MOVES[GI()][n]);list=!S.all&&learn.length?learn:Object.keys(E.MOVES[GI()]).filter(n=>n!=='(No Move)'&&N.moves[n]&&!/^Max /.test(n))}
   else if(k==='abilities'){const own=owns(p.species);list=['',...own,...E.ABILITIES[GI()].filter(a=>N.abilities[a]&&!own.includes(a))]}
   else list=['',...E.ITEMS[GI()].filter(n=>N.items[n])];
+  if(k==='moves'&&pick.slot!==undefined)list=['',...list];
   const label=v=>k==='species'?monName(v):v?ko(k,v):'없음';
   let items=list.map(v=>[v,label(v)]).filter(([v,l])=>!q||l.includes(q)||cho(l).includes(q)||v.toLowerCase().includes(q.toLowerCase()));
-  if(k==='species')items.sort((a,b)=>N.species[a[0]][1]%10000-N.species[b[0]][1]%10000);
+  if(k==='species'){
+    const base={};Object.values(N.species).forEach(([ko,id])=>{if(id<10000)base[ko]=id});
+    const dex=n=>{const[ko,id]=N.species[n];return id<10000?id:base[ko.replace(/ \(.*\)$/,'')]||99999};
+    items.sort((a,b)=>dex(a[0])-dex(b[0])||N.species[a[0]][1]-N.species[b[0]][1]);
+  }
   if(k==='moves'||k==='items')items.sort((a,b)=>(a[0]!=='')-(b[0]!=='')||a[1].localeCompare(b[1],'ko'));
   const own=k==='abilities'?owns(p.species):[];
   const extra=k==='moves'?`<button data-all="1">${S.all?'배우는 기술만 보기':'모든 기술 보기'}</button>`:'';
@@ -183,35 +247,57 @@ document.addEventListener('click',e=>{
   else if(b.id==='swap'){[S.a,S.d]=[S.d,S.a];S.a.move=S.a.move||'Tackle';S.a.power='';save();render()}
   else if(b.id==='close'){$('sheet').hidden=true}
   else if(d.mode){setMode(d.mode);render()}
-  else if(d.pick){pick={kind:d.pick,p:d.p};$('q').value='';$('sheet').hidden=false;showOpts();$('opts').scrollTop=0}
+  else if(d.pick){pick={kind:d.pick,p:d.p,slot:d.slot};$('q').value='';$('sheet').hidden=false;showOpts();$('opts').scrollTop=0}
   else if(d.all){S.all=!S.all;showOpts()}
   else if(d.val!==undefined){
     const p=S[pick.p],v=d.val;
-    if(pick.kind==='species'){p.species=v;p.ability=E.SPECIES[GI()][v].abilities?.[0]||'';p.tera='';p.abilityOn=false;p.power='';p.hits=0}
-    else if(pick.kind==='moves'){p.move=v;p.power='';p.hits=0}
+    if(pick.kind==='species'){p.species=v;p.ability=E.SPECIES[GI()][v].abilities?.[0]||'';p.tera='';p.abilityOn=false;p.power='';p.hits=0;if(pick.p==='e'){p.moves=['','','',''];p.move=''}else delete p.moves}
+    else if(pick.kind==='moves'){if(pick.slot!==undefined)p.moves[+pick.slot]=v;else{p.move=v;p.power='';p.hits=0}}
     else p[pick.kind==='items'?'item':'ability']=v;
     $('sheet').hidden=true;save();render();
   }
-  else if(d.keep){S.saved.push(Object.assign(JSON.parse(JSON.stringify(S[d.keep])),{mode:S.mode}));save();render()}
-  else if(d.load){S[d.to]=JSON.parse(JSON.stringify(S.saved[d.load]));S[d.to].move=S[d.to].move||'Tackle';save();render()}
-  else if(d.rm){S.saved.splice(+d.rm,1);save();render()}
+  else if(d.view){view=d.view;armed='';render();scrollTo(0,0)}
+  else if(d.keep){const p=copy(S[d.keep]);delete p.id;delete p.pid;p.mode=S.mode;p.moves=p.moves||[p.move,'','',''];openEditor(p,null)}
+  else if(d.new){const a=copy(S.a);openEditor(Object.assign(blank(a.species,''),{mode:S.mode,moves:['','','','']}),null)}
+  else if(d.edit){const i=S.saved.findIndex(x=>x.id===d.edit);openEditor(S.saved[i],i)}
+  else if(d.saveedit){
+    const x=copy(S.e);x.move=x.moves.find(Boolean)||'';
+    if(edit.index===null){x.id='m'+Date.now();S.saved.push(x)}else S.saved[edit.index]=x;
+    S.cur=x.pid;delete S.e;edit=null;view='pocket';find='';save();render();scrollTo(0,0)}
+  else if(d.cancel){delete S.e;edit=null;view='pocket';save();render()}
+  else if(d.pocket){S.cur=d.pocket;armed='';save();render()}
+  else if(d.newpocket){const k={id:'p'+Date.now(),name:'포켓 '+(S.pockets.length+1)};S.pockets.push(k);S.cur=k.id;save();render()}
+  else if(d.delpocket){S.pockets=S.pockets.filter(k=>k.id!==d.delpocket);S.cur=S.pockets[0].id;save();render()}
+  else if(d.load){const x=S.saved.find(m=>m.id===d.load);if(x.mode!==S.mode)setMode(x.mode);
+    const keep=S[d.to];S[d.to]=Object.assign(blank(x.species,''),copy(x),{move:x.moves.find(Boolean)||keep.move,power:'',hits:0});view='calc';save();render();scrollTo(0,0)}
+  else if(d.dup){const x=S.saved.find(m=>m.id===d.dup);S.saved.push(Object.assign(copy(x),{id:'m'+Date.now(),nick:(x.nick||monName(x.species))+' 복사'}));save();render()}
+  else if(d.rm){if(armed===d.rm){S.saved=S.saved.filter(m=>m.id!==d.rm);armed='';save();render()}else{armed=d.rm;pocketList()}}
+  else if(d.quick){S.a.move=d.quick;S.a.power='';S.a.hits=0;save();render()}
 });
 $('q').addEventListener('input',showOpts);
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.id==='find'){find=t.value;pocketList()}
+  else if(t.id==='pname'){const k=S.pockets.find(k=>k.id===S.cur);k.name=t.value.trim()||'이름 없는 포켓';save();const b=document.querySelector(`[data-pocket="${k.id}"]`);b.textContent=k.name+' '+S.saved.filter(x=>x.pid===k.id).length}
+  else if(t.dataset.f==='nick'||t.dataset.f==='memo'){S[t.dataset.p][t.dataset.f]=t.value;save()}
+});
 document.addEventListener('change',e=>{
   const t=e.target,d=t.dataset,clamp=(v,a,b)=>Math.min(b,Math.max(a,Math.round(+v)||0));
   if(d.ev)S[d.p].evs[d.ev]=clamp(t.value,0,LIM().max);
   else if(d.iv)S[d.p].ivs[d.iv]=clamp(t.value,0,31);
   else if(d.boost)S[d.p].boosts[d.boost]=+t.value;
   else if(d.c)S[d.p][d.c]=t.checked;
+  else if(d.f==='nick'||d.f==='memo')return;
   else if(d.f){const k=d.f;S[d.p][k]=k==='level'||k==='hpPct'?clamp(t.value,1,100):k==='hits'||k==='allies'?+t.value:t.value}
   else if(d.fd)S.f[d.fd]=t.value;
   else if(d.fc)S.f[d.fc]=t.checked;
   else return;
   save();
-  // 입력 중 화면이 튀지 않게, 다음 칸으로 옮긴 뒤에 다시 그립니다.
-  setTimeout(()=>{const a=document.activeElement;
-    if(a&&a.tagName==='INPUT'&&a.type==='number'&&a!==t){$('result').innerHTML=result();for(const k of ['a','d']){const m=make(S[k]);ST.forEach(([s])=>document.querySelector(`[data-real="${k}-${s}"]`).textContent=m.rawStats[s]);const n=Object.values(S[k].evs).reduce((x,y)=>x+y,0);document.querySelector(`[data-total="${k}"]`).textContent=`노력치 합 ${n} / ${LIM().total} (한 칸 최대 ${LIM().max})${n>LIM().total?' ⚠️ 초과':''}`}}
-    else render()},0);
+  if(t.type==='number'){
+    const v=d.ev?S[d.p].evs[d.ev]:d.iv?S[d.p].ivs[d.iv]:S[d.p][d.f];t.value=v;
+    if($('result'))$('result').innerHTML=result();
+    for(const k of ['a','d','e']){if(!document.querySelector(`[data-total="${k}"]`))continue;const m=make(S[k]);ST.forEach(([s])=>document.querySelector(`[data-real="${k}-${s}"]`).textContent=m.rawStats[s]);const n=Object.values(S[k].evs).reduce((x,y)=>x+y,0);document.querySelector(`[data-total="${k}"]`).textContent=`노력치 합 ${n} / ${LIM().total} (한 칸 최대 ${LIM().max})${n>LIM().total?' ⚠️ 초과':''}`}
+  }else render();
 });
 fetch('calc.json').then(r=>r.json()).then(j=>{
   N=j;
