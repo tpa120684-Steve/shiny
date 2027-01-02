@@ -42,6 +42,17 @@ nav button.on{background:var(--tint);color:var(--ink);border-top-color:var(--mai
 .acc button{min-width:44px}
 .acc b{min-width:28px;text-align:center}
 .sub{color:var(--sub);font-size:13px}
+[hidden]{display:none!important}
+.dep{padding:0 0 4px 8px}.dep .chk{margin:6px 0}
+.wrap{position:relative;display:flex}.wrap .cell{flex:1}
+button.fav{min-width:40px;font-size:22px;line-height:1;color:var(--sub);flex:none}
+button.fav.on{color:var(--main);background:var(--card)}
+button.fav.corner{position:absolute;top:2px;left:2px;min-width:34px;min-height:34px;padding:0;border:0;background:none}
+.cell em{top:6px}
+.result{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 12px;margin-top:10px}
+.result p{margin:6px 0}
+.rh{display:flex;align-items:center;justify-content:space-between}
+button.go{display:flex;align-items:center;gap:8px;border:0;background:none;padding:0;text-align:left;font-size:17px}
 .calc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 12px 12px;margin-top:8px}
 .fld{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0}
 .fld select,.fld input{font-size:16px;width:58%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px}
@@ -84,11 +95,15 @@ const cho=s=>[...s].map(c=>{const n=c.charCodeAt(0)-44032;return n<0||n>11171?c:
 const match=n=>!query||n.includes(query)||cho(n).includes(query);
 const badges=t=>t.map(x=>`<span class="ty" style="background:${COLOR[x]}">${x}</span>`).join('');
 // 집계: species -> {total, games:{id:n}}
-function totals(){const r={};for(const [k,n] of Object.entries(st.counts)){const [g,s,,a]=k.split('|');if(who&&a!==who)continue;const o=r[s]||(r[s]={total:0,games:{}});o.total+=n;o.games[g]=(o.games[g]||0)+n}return r}
+const stored=k=>Math.min(st.home?.[k]||0,st.counts[k]||0);
+function totals(){const r={};for(const [k,n] of Object.entries(st.counts)){const [g,s,,a]=k.split('|');if(who&&a!==who)continue;const o=r[s]||(r[s]={total:0,games:{}});o.total+=n;o.games[g]=(o.games[g]||0)+n;const h=stored(k);if(h){o.stored=o.stored||{};o.stored[g]=(o.stored[g]||0)+h}}return r}
 const SPR='https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
 const img=(id,cls='')=>`<img class="spr ${cls}" loading="lazy" alt="" src="${SPR}shiny/${id}.png" data-alt="${SPR}other/home/shiny/${id}.png">`;
 // 도트 그림이 없으면 HOME 그림, 그것도 없으면 빈칸
 document.addEventListener('error',e=>{const t=e.target;if(t.tagName!=='IMG')return;if(t.dataset.alt){t.src=t.dataset.alt;delete t.dataset.alt}else t.style.visibility='hidden'},true);
+const inHome=o=>Object.values(o?.stored||{}).reduce((a,b)=>a+b,0);
+const countIn=(o,id)=>(o?.games[id]||0)+(id==='home'?inHome(o):0);
+const favBtn=(s,cls='')=>`<button class="fav ${cls} ${st.fav?.[s]?'on':''}" data-fav="${s}" aria-pressed="${!!st.fav?.[s]}" aria-label="${D.species[s-1][0]} 즐겨찾기">${st.fav?.[s]?'♥':'♡'}</button>`;
 const formName=k=>k?D.forms[k][0]:'기본';
 
 function render(){
@@ -97,9 +112,9 @@ function render(){
   if(tab==='za'&&zaView==='donut')return donutPage();
   const T=totals(),g=tab==='all'?null:game(tab);
   const ids=g?g.s.flatMap(x=>x.l.map(e=>e[1])):D.species.map((_,i)=>i+1);
-  const count=s=>g?(T[s]?.games[g.id]||0):(T[s]?.total||0);
+  const count=s=>g?countIn(T[s],g.id):(T[s]?.total||0);
   const have=ids.filter(count).length;
-  const shown=Object.entries(st.counts).reduce((x,[k,n])=>x+((!g||k.startsWith(g.id+'|'))&&(!who||k.endsWith('|'+who))?n:0),0);
+  const shown=ids.reduce((x,s)=>x+count(s),0);
   const filters=[['all','전체'],['have','보유'],['none','미보유']].concat(g?[]:[['dup','2마리+']]);
   $('head').innerHTML=`<h1><span>${g?g.name:'전국도감'}</span><span class="hr">${have} / ${ids.length}${g?helpBtn(g.id):''}</span></h1>
   <div class="bar"><i style="width:${have/ids.length*100}%"></i></div>
@@ -188,24 +203,48 @@ function showcase(){
   const T=totals(),mine=Object.entries(st.counts).filter(([k])=>!who||k.endsWith('|'+who));
   const sum=f=>mine.reduce((x,[k,n])=>x+(f(k.split('|'))?n:0),0);
   const kinds=Object.keys(T).length,pct=kinds/1025*100;
-  $('head').innerHTML=`<h1><span>✨ 이로치 진열장</span></h1>${whoBar()}`;
+  $('head').innerHTML=`<h1><span>✨ 이로치 진열장</span></h1><input type="search" id="sq" placeholder="포켓몬 검색 (이름·초성)" value="${esc(squery)}">${whoBar()}`;
   let h=`<div class="hero"><div class="ring" style="--p:${pct}"><b>${pct.toFixed(1)}%</b></div><div><div class="big">★ ${sum(()=>true)}마리</div><div class="sub">전국도감 ${kinds} / 1025종</div></div></div><h2>버전별</h2>`;
-  h+=D.games.map(g=>{const all=new Set(g.s.flatMap(x=>x.l.map(e=>e[1]))).size,got=Object.values(T).filter(o=>o.games[g.id]).length;
-    return `<button class="ver" data-tab="${g.id}"><span>${g.name}</span><span class="sub">${got} / ${all}종 · ★${sum(p=>p[0]===g.id)}</span><span class="bar"><i style="width:${got/all*100}%"></i></span></button>`}).join('');
+  h+=D.games.map(g=>{const all=new Set(g.s.flatMap(x=>x.l.map(e=>e[1]))).size,got=Object.values(T).filter(o=>countIn(o,g.id)).length;
+    return `<button class="ver" data-tab="${g.id}"><span>${g.name}</span><span class="sub">${got} / ${all}종 · ★${Object.values(T).reduce((x,o)=>x+countIn(o,g.id),0)}</span><span class="bar"><i style="width:${got/all*100}%"></i></span></button>`}).join('');
   if(!who&&st.accounts.length>1)h+=`<h2>플레이어별</h2>`+st.accounts.map(a=>`<div class="acc"><span>${esc(a.name)}</span><b>★${sum(p=>p[3]===a.id)}</b></div>`).join('');
   // 같은 포켓몬·폼은 한 칸에 합칩니다.
   const own={};for(const [k,n] of mine){const [,s,f]=k.split('|');const o=own[s+'|'+f]||(own[s+'|'+f]={s:+s,f,n:0});o.n+=n}
   const cells=Object.values(own).sort((a,b)=>a.s-b.s||a.f.localeCompare(b.f));
-  h+=`<h2>내 이로치</h2>`+(cells.length?`<div class="grid">${cells.map(c=>`<button class="cell" data-s="${c.s}">${img(c.f?D.forms[c.f][2]:c.s,'lg')}<span>${D.species[c.s-1][0]}${c.f?'<br><small>'+formName(c.f)+'</small>':''}</span>${c.n>1?`<em>×${c.n}</em>`:''}</button>`).join('')}</div>`:'<p class="sub">버전 탭에서 이로치를 기록하면 여기에 전시돼요.</p>');
-  $('main').innerHTML=h;
+  const cell=c=>`<div class="wrap"><button class="cell" data-s="${c.s}">${img(c.f?D.forms[c.f][2]:c.s,'lg'+(c.n?'':' dim'))}<span>${D.species[c.s-1][0]}${c.f?'<br><small>'+formName(c.f)+'</small>':''}</span>${c.n>1?`<em>×${c.n}</em>`:''}${c.n?'':'<small class="sub">미보유</small>'}</button>${favBtn(c.s,'corner')}</div>`;
+  const favs=Object.keys(st.fav||{}).map(Number).sort((a,b)=>a-b).flatMap(s=>{const got=cells.filter(c=>c.s===s);return got.length?got:[{s,f:'',n:0}]});
+  const board=`<h2>♥ 즐겨찾기</h2>`+(favs.length?`<div class="grid">${favs.map(cell).join('')}</div>`:'<p class="sub">♡를 누르면 여기에 모여요. 아직 없는 포켓몬도 검색해서 담을 수 있어요.</p>')+h+`<h2>내 이로치</h2>`+(cells.length?`<div class="grid">${cells.map(cell).join('')}</div>`:'<p class="sub">버전 탭에서 이로치를 기록하면 여기에 전시돼요.</p>');
+  $('main').innerHTML=`<div id="found" aria-live="polite"></div><div id="board">${board}</div>`;
+  found();
+}
+let squery='';
+const eul=w=>{const c=w.charCodeAt(w.length-1)-44032;return w+(c>=0&&c<11172&&c%28?'을':'를')};
+const HOME_GIFT={490:'브다/샤펄 신오도감',647:'소드/실드 가라르·갑옷섬·왕관설원 도감',648:'SV 팔데아·북신·블루베리 도감',808:'레츠고 관동도감',905:'레전드 아르세우스 히스이도감'};
+function found(){
+  const box=$('found');if(!box)return;
+  $('board').hidden=!!squery;
+  if(!squery){box.innerHTML='';return}
+  const hit=D.species.map((x,i)=>[x[0],i+1]).filter(([n])=>n.includes(squery)||cho(n).includes(squery));
+  hit.sort((a,b)=>(b[0]===squery)-(a[0]===squery)||(b[0].startsWith(squery))-(a[0].startsWith(squery))||a[1]-b[1]);
+  const T=totals(),by=who?st.accounts.find(a=>a.id===who).name+' 님, ':'';
+  box.innerHTML=hit.slice(0,10).map(([name,s])=>{
+    const o=T[s];let msg;
+    if(o){
+      msg=D.games.filter(g=>o.games[g.id]).map(g=>`<p><b>${g.name}에 ${o.games[g.id]}마리 있어요!</b>${o.stored?.[g.id]?`<br><span class="sub">그중 ${o.stored[g.id]}마리는 포켓몬 HOME에 맡겼어요.</span>`:''}</p>`).join('');
+    }else{
+      const can=D.games.filter(g=>g.hunt?.includes(s)).map(g=>g.name);
+      msg=`<p><b>${by}아직 이로치 ${eul(name)} 잡지 못했어요</b></p>`+(can.length?`<p>이로치 ${eul(name)} 잡기 위해선 <b>${can.join(', ')}</b> 소프트웨어에서 시도해볼 수 있어요</p>`:`<p>다섯 게임에서는 이로치 ${eul(name)} 직접 잡기 어려워요.</p>`)+(HOME_GIFT[s]?`<p class="sub">포켓몬 HOME에서 ${HOME_GIFT[s]}을 완성하면 선물로 받을 수 있어요.</p>`:'');
+    }
+    return `<div class="result"><div class="rh"><button class="go" data-s="${s}">${img(s,o?'':'dim')}<b>${name}</b></button>${favBtn(s)}</div>${msg}</div>`;
+  }).join('')+(hit.length>10?`<p class="sub">${hit.length-10}마리가 더 있어요. 이름을 더 입력해 주세요.</p>`:'')||'<p class="sub">그런 이름의 포켓몬이 없어요.</p>';
 }
 function list(){
   const T=totals(),g=tab==='all'?null:game(tab);
   const card=(no,s)=>{
-    const [name,types]=D.species[s-1],o=T[s],n=g?(o?.games[g.id]||0):(o?.total||0);
+    const [name,types]=D.species[s-1],o=T[s],n=g?countIn(o,g.id):(o?.total||0);
     if(!match(name)||(filter==='have'&&!n)||(filter==='none'&&n)||(filter==='dup'&&n<2))return '';
-    const chips=!g&&o?`<div class="chips">${D.games.filter(x=>o.games[x.id]).map(x=>`<span>${x.short} ${o.games[x.id]}</span>`).join('')}</div>`:'';
-    const elsewhere=g&&o&&o.total>n?`<div class="sub">다른 버전에 ${o.total-n}마리</div>`:'';
+    const chips=!g&&o?`<div class="chips">${D.games.filter(x=>o.games[x.id]).map(x=>`<span>${x.short} ${o.games[x.id]}${o.stored?.[x.id]?' (HOME '+o.stored[x.id]+')':''}</span>`).join('')}</div>`:'';
+    const elsewhere=(g&&o&&o.total>n?`<div class="sub">다른 버전에 ${o.total-n}마리</div>`:'')+(g&&g.id!=='home'&&o?.stored?.[g.id]?`<div class="sub">HOME 보관 ${o.stored[g.id]}마리</div>`:'');
     return `<button class="item ${n?'have':''}" data-s="${s}"><span class="no">${no}</span>${img(s,n?'':'dim')}<span class="nm">${name}<br>${badges(types)}${chips}${elsewhere}</span><span class="cnt">${n?'★ '+n:''}</span></button>`;
   };
   const secs=g?g.s:[{t:'',l:D.species.map((_,i)=>[i+1,i+1])}];
@@ -232,27 +271,36 @@ function sheet(){
     h=`<h1>백업 가져오기</h1><p>지금 기록을 지우고 백업 파일의 기록으로 바꿔요.</p><div class="row"><button class="on" data-act="apply">덮어쓰기</button></div>`;
   }else{
     const s=open.s,[name,types]=D.species[s-1],g=open.g&&game(open.g);
-    h=`<h1><span>${name}</span><span class="sub">No.${s}</span></h1>${badges(types)}`;
+    h=`<h1><span>${name} <span class="sub">No.${s}</span></span>${favBtn(s)}</h1>${badges(types)}`;
     if(g){
       const forms=['',...(g.f[s]||[])];
+      const depN=f=>g.id==='home'?st.accounts.reduce((x,a)=>x+D.games.reduce((y,m)=>y+(m.id==='home'?0:stored([m.id,s,f,a.id].join('|'))),0),0):0;
       h+=`<h2>${g.name}</h2>`;
-      if(forms.length>1)h+=`<div class="row">${forms.map(f=>{const n=st.accounts.reduce((x,a)=>x+(st.counts[[g.id,s,f,a.id].join('|')]||0),0);return `<button data-form="${f}" class="${open.f===f?'on':''}">${formName(f)}${n?' ★'+n:''}</button>`}).join('')}</div>`;
+      if(forms.length>1)h+=`<div class="row">${forms.map(f=>{const n=st.accounts.reduce((x,a)=>x+(st.counts[[g.id,s,f,a.id].join('|')]||0),0)+depN(f);return `<button data-form="${f}" class="${open.f===f?'on':''}">${formName(f)}${n?' ★'+n:''}</button>`}).join('')}</div>`;
       if(!st.accounts.length)h+='<div class="row"><button class="on" data-act="accounts">먼저 플레이어 이름 등록하기</button></div>';
-      h+=st.accounts.map(a=>{const k=[g.id,s,open.f,a.id].join('|'),n=st.counts[k]||0;return `<div class="acc"><span>${esc(a.name)}</span><button data-key="${k}" data-d="-1" aria-label="빼기">−</button><b>${n}</b><button data-key="${k}" data-d="1" aria-label="더하기">＋</button></div>`}).join('');
+      h+=st.accounts.map(a=>{const k=[g.id,s,open.f,a.id].join('|'),n=st.counts[k]||0;const m=stored(k),dep=g.id==='home'||!n?'':`<div class="dep"><label class="chk"><input type="checkbox" data-dep="${k}" ${m?'checked':''}>포켓몬 홈에 맡겼어요.</label>${m&&n>1?`<div class="acc"><span class="sub">맡긴 수 (${n}마리 중)</span><button data-hk="${k}" data-d="-1" aria-label="맡긴 수 빼기">−</button><b>${m}</b><button data-hk="${k}" data-d="1" aria-label="맡긴 수 더하기">＋</button></div>`:''}</div>`;
+        return `<div class="acc"><span>${esc(a.name)}</span><button data-key="${k}" data-d="-1" aria-label="빼기">−</button><b>${n}</b><button data-key="${k}" data-d="1" aria-label="더하기">＋</button></div>${dep}`}).join('');
+      if(g.id==='home'){
+        const deps=Object.keys(st.home||{}).filter(k=>{const p=k.split('|');return +p[1]===s&&p[2]===open.f&&stored(k)});
+        if(deps.length)h+=`<h2>게임에서 맡긴 이로치</h2>`+deps.map(k=>{const [gm,,,a]=k.split('|');return `<div class="acc"><span>${game(gm).name} · ${esc(st.accounts.find(x=>x.id===a)?.name||'')} ×${stored(k)}</span><button data-hk="${k}" data-d="-1">돌려놓기</button></div>`}).join('');
+        h+='<p class="sub">위의 ＋는 HOME에 바로 등록할 때만 써요. 게임에서 잡은 건 그 게임 탭에서 “맡겼어요”를 체크해 주세요.</p>';
+      }
       h+=`<h2>메모</h2><input type="text" data-memo="${g.id}|${s}" value="${esc(st.memos[g.id+'|'+s]||'')}" placeholder="예: 볼, 성격, 증표">`;
     }else{
       const names=Object.fromEntries(st.accounts.map(a=>[a.id,a.name]));
       h+=D.games.map(x=>{
         const inGame=x.s.some(c=>c.l.some(e=>e[1]===s));if(!inGame)return '';
-        const rows=Object.entries(st.counts).filter(([k])=>k.startsWith(x.id+'|'+s+'|')).map(([k,n])=>{const [,,f,a]=k.split('|');return `<div class="acc"><span>${esc(names[a])}${f?' · '+formName(f):''}</span><b>★${n}</b></div>`}).join('');
+        const dn=x.id==='home'?inHome(totals()[s]):0;
+        const rows=Object.entries(st.counts).filter(([k])=>k.startsWith(x.id+'|'+s+'|')).map(([k,n])=>{const [,,f,a]=k.split('|');return `<div class="acc"><span>${esc(names[a])}${f?' · '+formName(f):''}${stored(k)?' · HOME 보관 '+stored(k):''}</span><b>★${n}</b></div>`}).join('');
         const memo=st.memos[x.id+'|'+s];
-        return `<h2>${x.name}</h2>${rows||'<div class="sub">없음</div>'}${memo?`<div class="sub">메모: ${esc(memo)}</div>`:''}<div class="row"><button data-edit="${x.id}">여기에 기록하기</button></div>`;
+        return `<h2>${x.name}</h2>${rows||(dn?'':'<div class="sub">없음</div>')}${dn?`<div class="sub">게임에서 맡긴 ${dn}마리</div>`:''}${memo?`<div class="sub">메모: ${esc(memo)}</div>`:''}<div class="row"><button data-edit="${x.id}">여기에 기록하기</button></div>`;
       }).join('')||'<p class="sub">등장하는 버전이 없어요.</p>';
     }
   }
   $('panel').innerHTML=h+'<div class="row"><button data-act="close">닫기</button></div>';
   $('sheet').hidden=false;$('panel').scrollTop=top;
 }
+function setHome(k,n){st.home=st.home||{};n=Math.max(0,Math.min(n,st.counts[k]||0));if(n)st.home[k]=n;else delete st.home[k];save()}
 async function backup(){
   const file=new File([JSON.stringify({app:'shiny',...st})],'이로치백업_'+new Date().toLocaleDateString('sv')+'.json',{type:'application/json'});
   if(navigator.canShare&&navigator.canShare({files:[file]}))return navigator.share({files:[file]}).catch(()=>{});
@@ -273,7 +321,9 @@ document.addEventListener('click',e=>{
   else if(d.s){open={type:'mon',s:+d.s,g:tab==='all'||tab==='show'?null:tab,f:''};$('panel').scrollTop=0;sheet()}
   else if(d.edit){open.g=d.edit;open.f='';$('panel').scrollTop=0;sheet()}
   else if(d.form!==undefined){open.f=d.form;sheet()}
-  else if(d.key){const n=Math.max(0,(st.counts[d.key]||0)+ +d.d);if(n)st.counts[d.key]=n;else delete st.counts[d.key];save();sheet()}
+  else if(d.key){const n=Math.max(0,(st.counts[d.key]||0)+ +d.d);if(n)st.counts[d.key]=n;else delete st.counts[d.key];if(st.home?.[d.key]>n){if(n)st.home[d.key]=n;else delete st.home[d.key]}save();sheet()}
+  else if(d.hk){setHome(d.hk,stored(d.hk)+ +d.d);sheet()}
+  else if(d.fav){st.fav=st.fav||{};if(st.fav[d.fav])delete st.fav[d.fav];else st.fav[d.fav]=1;save();if(open)sheet();else render()}
   else if(d.del){st.accounts=st.accounts.filter(a=>a.id!==d.del);if(who===d.del)who='';save();sheet();render()}
   else if(d.act==='close'){open=null;sheet();render()}
   else if(d.act==='accounts'){open={type:'accounts'};sheet()}
@@ -284,17 +334,19 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('input',e=>{
   const t=e.target;
+  if(t.id==='sq'){squery=t.value.trim();found();return}
   if(t.id==='q'){query=t.value.trim();list()}
   else if(t.dataset.name){const a=st.accounts.find(a=>a.id===t.dataset.name);a.name=t.value;save()}
   else if(t.dataset.memo){if(t.value)st.memos[t.dataset.memo]=t.value;else delete st.memos[t.dataset.memo];save()}
 });
 document.addEventListener('change',async e=>{
+  if(e.target.dataset.dep){const k=e.target.dataset.dep;setHome(k,e.target.checked?st.counts[k]:0);sheet();return}
   if(e.target.id==='anywhere'){anywhere=e.target.checked;render();return}
   if(e.target.id!=='file'||!e.target.files[0])return;
   try{
-    const {app,accounts,counts,memos,donuts,odds:saved}=JSON.parse(await e.target.files[0].text());
+    const {app,accounts,counts,memos,donuts,odds:saved,home,fav}=JSON.parse(await e.target.files[0].text());
     if(app!=='shiny'||!accounts.every(a=>/^a\d+$/.test(a.id)&&typeof a.name==='string')||!Object.values(counts).every(Number.isInteger))throw 0;
-    pending={odds:saved||{},accounts,counts,memos:memos||{},donuts:Object.fromEntries(Object.entries(donuts||{}).filter(([,n])=>Number.isInteger(n)))};open={type:'restore'};sheet();
+    pending={home:Object.fromEntries(Object.entries(home||{}).filter(([,n])=>Number.isInteger(n))),fav:Object.fromEntries(Object.keys(fav||{}).filter(k=>+k>0&&+k<=D.species.length).map(k=>[k,1])),odds:saved||{},accounts,counts,memos:memos||{},donuts:Object.fromEntries(Object.entries(donuts||{}).filter(([,n])=>Number.isInteger(n)))};open={type:'restore'};sheet();
   }catch(x){alert('이 앱의 백업 파일이 아니에요.')}
   e.target.value='';
 });
