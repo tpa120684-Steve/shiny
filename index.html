@@ -42,6 +42,8 @@ nav button.on{background:var(--tint);color:var(--ink);border-top-color:var(--mai
 .acc button{min-width:44px}
 .acc b{min-width:28px;text-align:center}
 .sub{color:var(--sub);font-size:13px}
+.item.have.away{border-style:dashed}
+.calclink{display:block;text-align:center;font-weight:700;text-decoration:none;color:var(--main);border:2px solid var(--main);border-radius:10px;padding:8px;margin-bottom:8px;background:var(--card)}
 [hidden]{display:none!important}
 .dep{padding:0 0 4px 8px}.dep .chk{margin:6px 0}
 .wrap{position:relative;display:flex}.wrap .cell{flex:1}
@@ -103,6 +105,7 @@ const img=(id,cls='')=>`<img class="spr ${cls}" loading="lazy" alt="" src="${SPR
 document.addEventListener('error',e=>{const t=e.target;if(t.tagName!=='IMG')return;if(t.dataset.alt){t.src=t.dataset.alt;delete t.dataset.alt}else t.style.visibility='hidden'},true);
 const inHome=o=>Object.values(o?.stored||{}).reduce((a,b)=>a+b,0);
 const countIn=(o,id)=>(o?.games[id]||0)+(id==='home'?inHome(o):0);
+const onlyBox=()=>`<label class="chk"><input type="checkbox" id="only" ${st.only?'checked':''}>이 소프트웨어 현황만 보기</label>`;
 const favBtn=(s,cls='')=>`<button class="fav ${cls} ${st.fav?.[s]?'on':''}" data-fav="${s}" aria-pressed="${!!st.fav?.[s]}" aria-label="${D.species[s-1][0]} 즐겨찾기">${st.fav?.[s]?'♥':'♡'}</button>`;
 const formName=k=>k?D.forms[k][0]:'기본';
 
@@ -112,7 +115,7 @@ function render(){
   if(tab==='za'&&zaView==='donut')return donutPage();
   const T=totals(),g=tab==='all'?null:game(tab);
   const ids=g?g.s.flatMap(x=>x.l.map(e=>e[1])):D.species.map((_,i)=>i+1);
-  const count=s=>g?countIn(T[s],g.id):(T[s]?.total||0);
+  const count=s=>g&&st.only?countIn(T[s],g.id):(T[s]?.total||0);
   const have=ids.filter(count).length;
   const shown=ids.reduce((x,s)=>x+count(s),0);
   const filters=[['all','전체'],['have','보유'],['none','미보유']].concat(g?[]:[['dup','2마리+']]);
@@ -120,7 +123,7 @@ function render(){
   <div class="bar"><i style="width:${have/ids.length*100}%"></i></div>
   <div class="sub">이로치 총 ${shown}마리</div>${tab==='za'?zaTabs():''}${whoBar()}
   <input type="search" id="q" placeholder="이름 또는 초성 검색" value="${esc(query)}">
-  <div class="row">${filters.map(([id,l])=>`<button data-filter="${id}" class="${filter===id?'on':''}">${l}</button>`).join('')}</div>`;
+  <div class="row">${filters.map(([id,l])=>`<button data-filter="${id}" class="${filter===id?'on':''}">${l}</button>`).join('')}</div>${g?onlyBox():''}`;
   list();
 }
 const whoBar=()=>`<div class="row who">${[{id:'',name:'모두'},...st.accounts].map(a=>`<button data-who="${a.id}" class="${who===a.id?'on':''}">${esc(a.name)}</button>`).join('')}<button data-act="accounts">＋ 플레이어</button></div>`;
@@ -203,10 +206,10 @@ function showcase(){
   const T=totals(),mine=Object.entries(st.counts).filter(([k])=>!who||k.endsWith('|'+who));
   const sum=f=>mine.reduce((x,[k,n])=>x+(f(k.split('|'))?n:0),0);
   const kinds=Object.keys(T).length,pct=kinds/1025*100;
-  $('head').innerHTML=`<h1><span>✨ 이로치 진열장</span></h1><input type="search" id="sq" placeholder="포켓몬 검색 (이름·초성)" value="${esc(squery)}">${whoBar()}`;
+  $('head').innerHTML=`<h1><span>✨ 이로치 진열장</span></h1><a class="calclink" href="calc.html">⚔️ 데미지 계산기</a><input type="search" id="sq" placeholder="포켓몬 검색 (이름·초성)" value="${esc(squery)}">${whoBar()}${onlyBox()}`;
   let h=`<div class="hero"><div class="ring" style="--p:${pct}"><b>${pct.toFixed(1)}%</b></div><div><div class="big">★ ${sum(()=>true)}마리</div><div class="sub">전국도감 ${kinds} / 1025종</div></div></div><h2>버전별</h2>`;
-  h+=D.games.map(g=>{const all=new Set(g.s.flatMap(x=>x.l.map(e=>e[1]))).size,got=Object.values(T).filter(o=>countIn(o,g.id)).length;
-    return `<button class="ver" data-tab="${g.id}"><span>${g.name}</span><span class="sub">${got} / ${all}종 · ★${Object.values(T).reduce((x,o)=>x+countIn(o,g.id),0)}</span><span class="bar"><i style="width:${got/all*100}%"></i></span></button>`}).join('');
+  h+=D.games.map(g=>{const all=new Set(g.s.flatMap(x=>x.l.map(e=>e[1]))).size,got=[...new Set(g.s.flatMap(x=>x.l.map(e=>e[1])))].filter(x=>st.only?countIn(T[x],g.id):T[x]?.total).length;
+    return `<button class="ver" data-tab="${g.id}"><span>${g.name}</span><span class="sub">${(got/all*100).toFixed(1)}% · ${got} / ${all}종 · 이 버전 ★${Object.values(T).reduce((x,o)=>x+countIn(o,g.id),0)}</span><span class="bar"><i style="width:${got/all*100}%"></i></span></button>`}).join('');
   if(!who&&st.accounts.length>1)h+=`<h2>플레이어별</h2>`+st.accounts.map(a=>`<div class="acc"><span>${esc(a.name)}</span><b>★${sum(p=>p[3]===a.id)}</b></div>`).join('');
   // 같은 포켓몬·폼은 한 칸에 합칩니다.
   const own={};for(const [k,n] of mine){const [,s,f]=k.split('|');const o=own[s+'|'+f]||(own[s+'|'+f]={s:+s,f,n:0});o.n+=n}
@@ -241,11 +244,11 @@ function found(){
 function list(){
   const T=totals(),g=tab==='all'?null:game(tab);
   const card=(no,s)=>{
-    const [name,types]=D.species[s-1],o=T[s],n=g?countIn(o,g.id):(o?.total||0);
+    const [name,types]=D.species[s-1],o=T[s],here=g?countIn(o,g.id):0,n=g&&st.only?here:(o?.total||0),away=!!(g&&n&&!here);
     if(!match(name)||(filter==='have'&&!n)||(filter==='none'&&n)||(filter==='dup'&&n<2))return '';
     const chips=!g&&o?`<div class="chips">${D.games.filter(x=>o.games[x.id]).map(x=>`<span>${x.short} ${o.games[x.id]}${o.stored?.[x.id]?' (HOME '+o.stored[x.id]+')':''}</span>`).join('')}</div>`:'';
-    const elsewhere=(g&&o&&o.total>n?`<div class="sub">다른 버전에 ${o.total-n}마리</div>`:'')+(g&&g.id!=='home'&&o?.stored?.[g.id]?`<div class="sub">HOME 보관 ${o.stored[g.id]}마리</div>`:'');
-    return `<button class="item ${n?'have':''}" data-s="${s}"><span class="no">${no}</span>${img(s,n?'':'dim')}<span class="nm">${name}<br>${badges(types)}${chips}${elsewhere}</span><span class="cnt">${n?'★ '+n:''}</span></button>`;
+    const elsewhere=(g&&o&&o.total>here?`<div class="sub">${away?'✓ 다른 버전에서 보유':'다른 버전에 '+(o.total-here)+'마리'}</div>`:'')+(g&&g.id!=='home'&&o?.stored?.[g.id]?`<div class="sub">HOME 보관 ${o.stored[g.id]}마리</div>`:'');
+    return `<button class="item ${n?'have':''} ${away?'away':''}" data-s="${s}"><span class="no">${no}</span>${img(s,n?'':'dim')}<span class="nm">${name}<br>${badges(types)}${chips}${elsewhere}</span><span class="cnt">${n?'★ '+n:''}</span></button>`;
   };
   const secs=g?g.s:[{t:'',l:D.species.map((_,i)=>[i+1,i+1])}];
   let h=secs.map(sec=>{const rows=sec.l.map(([no,s])=>card(sec.t==='도감 밖 등장'?s:no,s)).join('');return rows?(sec.t?`<h2>${sec.t}</h2>`:'<div style="height:10px"></div>')+rows:''}).join('');
@@ -341,6 +344,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',async e=>{
   if(e.target.dataset.dep){const k=e.target.dataset.dep;setHome(k,e.target.checked?st.counts[k]:0);sheet();return}
+  if(e.target.id==='only'){st.only=e.target.checked;save();render();return}
   if(e.target.id==='anywhere'){anywhere=e.target.checked;render();return}
   if(e.target.id!=='file'||!e.target.files[0])return;
   try{

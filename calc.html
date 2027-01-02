@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>데미지 계산기</title>
+<style>
+:root{--bg:#f2f4f8;--card:#fff;--ink:#151a24;--sub:#545d6e;--line:#d5dae4;--main:#1746c7;--tint:#e3ebff}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1218;--card:#1a1f29;--ink:#f0f2f7;--sub:#aab2c2;--line:#323a49;--main:#7ea2ff;--tint:#1f2c52}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,sans-serif;padding-bottom:calc(30px + env(safe-area-inset-bottom))}
+button,input,select{font:inherit;color:inherit}
+button,select,input{font-size:16px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:7px 10px;min-height:40px;max-width:100%}
+button.on{background:var(--main);border-color:var(--main);color:var(--bg);font-weight:700}
+header{display:flex;gap:8px;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 12px 6px}
+header h1{font-size:18px;margin:0;flex:1}
+main{padding:0 12px}
+#result{position:sticky;top:0;z-index:3;background:var(--tint);border:2px solid var(--main);border-radius:14px;padding:10px 12px;margin:0 0 10px}
+.big{font-size:24px;font-weight:800}
+.ko{font-weight:700}
+.hp{height:12px;background:var(--line);border-radius:6px;overflow:hidden;display:flex;margin:6px 0}
+.hp i{display:block;height:100%;background:var(--main)}
+.hp b{display:block;height:100%;background:repeating-linear-gradient(45deg,var(--main) 0 3px,transparent 3px 6px)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px}
+h2{font-size:15px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center}
+.g{display:grid;grid-template-columns:64px 1fr;gap:6px;align-items:center}
+.g>label,.sub{color:var(--sub);font-size:13px}
+.g button{text-align:left}
+.mon{display:flex;gap:10px;align-items:center;width:100%;text-align:left;font-weight:700;margin-bottom:8px}
+.mon img{width:56px;height:56px;image-rendering:pixelated;object-fit:contain}
+.ty{display:inline-block;font-size:11px;color:#fff;border-radius:4px;padding:0 5px;margin-right:3px;font-weight:400}
+table{width:100%;border-collapse:collapse;margin:8px 0;font-size:13px;text-align:center}
+th{color:var(--sub);font-weight:400}
+td input,td select{width:100%;padding:4px;min-height:34px;text-align:center;background:var(--bg)}
+td b{font-size:15px}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.chk{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-height:38px}
+.chk input{width:20px;height:20px;min-height:0}
+details summary{cursor:pointer;font-weight:700;padding:4px 0}
+#sheet{position:fixed;inset:0;z-index:5;background:#0008}
+#sheet[hidden]{display:none}
+#panel{position:absolute;left:0;right:0;top:calc(40px + env(safe-area-inset-top));bottom:0;background:var(--bg);border-radius:16px 16px 0 0;padding:12px;display:flex;flex-direction:column;gap:8px}
+#opts{overflow:auto;flex:1}
+#opts button{display:block;width:100%;text-align:left;margin-bottom:5px}
+</style></head><body>
+<header><button id="back">‹ 도감</button><h1>⚔️ 데미지 계산기</h1><button id="swap">⇄ 공수 교대</button></header>
+<main id="main">불러오는 중…</main>
+<div id="sheet" hidden><div id="panel"><input type="search" id="q" placeholder="이름 또는 초성 검색"><div id="opts"></div><button id="close">닫기</button></div></div>
+<script src="engine.js"></script>
+<script>
+const KEY='shiny-calc-v1';
+const $=id=>document.getElementById(id);
+const E=window.Engine,id=s=>E.toID(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const COLOR={Normal:'#6b6e70',Fire:'#c4461a',Water:'#2566c8',Grass:'#2f7d32',Electric:'#8a6d00',Ice:'#1d7f8c',Fighting:'#a8323a',Poison:'#7b3fa0',Ground:'#8a5a2b',Flying:'#5a6fb5',Psychic:'#c2356e',Bug:'#6b7a12',Rock:'#7d6e3f',Ghost:'#564a8c',Dragon:'#3b3fc4',Dark:'#4a3f3a',Steel:'#4f6b7a',Fairy:'#b0468c',Stellar:'#1746c7','???':'#555'};
+const TKO={Normal:'노말',Fire:'불꽃',Water:'물',Grass:'풀',Electric:'전기',Ice:'얼음',Fighting:'격투',Poison:'독',Ground:'땅',Flying:'비행',Psychic:'에스퍼',Bug:'벌레',Rock:'바위',Ghost:'고스트',Dragon:'드래곤',Dark:'악',Steel:'강철',Fairy:'페어리'};
+const ST=[['hp','HP'],['atk','공격'],['def','방어'],['spa','특공'],['spd','특방'],['spe','스피드']];
+const badge=t=>`<span class="ty" style="background:${COLOR[t]}">${TKO[t]||t}</span>`;
+const CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+const cho=s=>[...s].map(c=>{const n=c.charCodeAt(0)-44032;return n<0||n>11171?c:CHO[n/588|0]}).join('');
+let N,S,pick=null,gen;
+const champ=()=>S.mode!=='sv',GI=()=>champ()?0:9;
+const LIM=()=>champ()?{max:32,total:66}:{max:252,total:510};
+const blank=(species,move)=>({species,move,ability:E.SPECIES[GI()][species].abilities?.[0]||'',item:'',nature:'Serious',level:50,evs:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0},ivs:{hp:31,atk:31,def:31,spa:31,spd:31,spe:31},boosts:{atk:0,def:0,spa:0,spd:0,spe:0},status:'',tera:'',hpPct:100,abilityOn:false,allies:0,tailwind:false,crit:false,hits:0,power:''});
+const pair=()=>{const a=blank('Garchomp','Earthquake'),d=blank('Tyranitar','Rock Slide');a.nature='Jolly';const m=LIM().max;a.evs.atk=m;a.evs.spe=m;a.evs.hp=champ()?2:4;d.evs.hp=m;return{a,d}};
+// 모드마다 따로 보관합니다 (노력치 단위와 등장 목록이 다름)
+function setMode(mode){
+  if(S.a)S.keep[S.mode]={a:S.a,d:S.d};
+  S.mode=mode;gen=E.Generations.get(GI());
+  Object.assign(S,S.keep[mode]||pair());save();
+}
+function start(){
+  let old=null;try{old=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+  S={mode:'champ',f:{gameType:'Singles',weather:'',terrain:''},saved:[],all:false,keep:{}};
+  if(old){Object.assign(S,old);if(!old.mode){S.keep={sv:{a:old.a,d:old.d}};delete S.a;delete S.d;S.mode='champ';S.saved.forEach(x=>x.mode='sv')}}
+  const m=S.mode;if(S.a){S.keep[m]={a:S.a,d:S.d};delete S.a;delete S.d}
+  setMode(m);
+}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const sp=p=>E.SPECIES[GI()][p.species];
+const owns=n=>{const first=E.SPECIES[GI()][n].abilities?.[0];return [...new Set([...(first?[first]:[]),...(N.own?.[n]||[])])].filter(a=>E.ABILITIES[GI()].includes(a))};
+const ko=(k,v)=>N[k][v]||v;
+const monName=n=>N.species[n]?.[0]||n;
+const SPR='https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
+function make(p){
+  const o={level:+p.level||50,nature:p.nature,evs:p.evs,ivs:p.ivs,ability:p.ability||undefined,item:p.item||undefined,boosts:p.boosts,status:p.status,teraType:champ()?undefined:p.tera||undefined,abilityOn:p.abilityOn,alliesFainted:+p.allies||0,boostedStat:p.abilityOn?'auto':undefined};
+  const m=new E.Pokemon(gen,p.species,o);
+  if(p.hpPct<100)m.originalCurHP=Math.max(1,Math.floor(m.maxHP()*p.hpPct/100));
+  return m;
+}
+const field=(atk,def)=>{const f=S.f;return new E.Field({gameType:f.gameType,weather:f.weather||undefined,terrain:f.terrain||undefined,isGravity:!!f.gravity,isSwordOfRuin:[atk,def].some(p=>p.ability==='Sword of Ruin'),isBeadsOfRuin:[atk,def].some(p=>p.ability==='Beads of Ruin'),isTabletsOfRuin:[atk,def].some(p=>p.ability==='Tablets of Ruin'),isVesselOfRuin:[atk,def].some(p=>p.ability==='Vessel of Ruin'),
+  attackerSide:{isHelpingHand:!!f.help,isTailwind:atk.tailwind},
+  defenderSide:{isReflect:!!f.reflect,isLightScreen:!!f.light,isAuroraVeil:!!f.veil,isSR:!!f.sr,spikes:+f.spikes||0,isFriendGuard:!!f.guard,isTailwind:def.tailwind}})};
+function result(){
+  try{
+    const A=make(S.a),D=make(S.d),fl=field(S.a,S.d);
+    const opt={isCrit:S.a.crit,ability:S.a.ability,item:S.a.item||undefined,species:S.a.species};
+    if(S.a.hits)opt.hits=+S.a.hits;
+    if(S.a.power!=='')opt.overrides={basePower:+S.a.power};
+    const mv=new E.Move(gen,S.a.move,opt);
+    const r=E.calculate(gen,A,D,mv,fl),[lo,hi]=r.range(),max=r.defender.maxHP();
+    const type=r.move.type,base=E.MOVES[GI()][S.a.move];
+    const speed=(p,f)=>E.getFinalSpeed(gen,make(p),fl,p===S.a?fl.attackerSide:fl.defenderSide);
+    const sa=speed(S.a),sd=speed(S.d),tr=!!S.f.trick;
+    const order=sa===sd?'스피드가 같아요 (랜덤)':`<b>${monName((sa>sd)!==tr?S.a.species:S.d.species)}</b> 선공${(base.priority)?' · 우선도 '+(base.priority>0?'+':'')+base.priority+' 기술이라 달라질 수 있어요':''}`;
+    const defTypes=r.defender.teraType?[r.defender.teraType]:r.defender.types;
+    const eff=defTypes.reduce((x,t)=>x*(E.typeEff(type,t)),1);
+    let h=`<div class="sub">${monName(S.a.species)}의 ${ko('moves',S.a.move)} → ${monName(S.d.species)} ${badge(type)}</div>`;
+    if(base.category==='Status'||!base.category)h+='<div class="big">변화 기술</div><div>데미지가 없어요.</div>';
+    else if(!hi)h+=`<div class="big">효과 없음</div><div>타입 상성이나 특성 때문에 데미지가 들어가지 않아요.</div>`;
+    else{
+      let kt='';try{const k=r.kochance();if(k.n)kt=k.chance===undefined?`${k.n}타 가능`:k.chance===1?`확정 ${k.n}타`:k.chance>0?`난수 ${k.n}타 (${(k.chance*100).toFixed(1)}%)`:''}catch(e){}
+      if(!kt)kt=lo>=r.defender.curHP()?'확정 1타':`약 ${Math.ceil(r.defender.curHP()/hi)}타 이상`;
+      const pl=lo/max*100,ph=hi/max*100;
+      h+=`<div class="big">${pl.toFixed(1)}% ~ ${ph.toFixed(1)}%</div><div>${lo} ~ ${hi} / HP ${max} · <span class="ko">${kt}</span></div>
+      <div class="hp" role="img" aria-label="최소 ${pl.toFixed(0)}%, 최대 ${ph.toFixed(0)}% 데미지"><i style="width:${Math.min(pl,100)}%"></i><b style="width:${Math.max(0,Math.min(ph,100)-Math.min(pl,100))}%"></b></div>
+      <div class="sub">상성 ×${eff}${eff>1?' (효과가 굉장해요)':eff<1?' (효과가 별로예요)':''}</div>`;
+    }
+    return h+`<div class="sub">스피드 ${sa} vs ${sd} · ${order}</div>`;
+  }catch(e){return `<div class="ko">이 조합은 계산하지 못했어요.</div><div class="sub">특성·도구·기술을 바꿔서 다시 시도해 주세요.</div>`}
+}
+function stats(k){
+  const p=S[k];let m;try{m=make(p)}catch(e){return ''}
+  const b=sp(p).bs,bk={hp:'hp',atk:'at',def:'df',spa:'sa',spd:'sd',spe:'sp'};
+  const total=Object.values(p.evs).reduce((x,y)=>x+(+y||0),0),L=LIM();
+  return `<table><tr><th></th><th>종족값</th><th>노력치</th>${champ()?'':'<th>개체값</th>'}<th>실수치</th><th>랭크</th></tr>${ST.map(([s,l])=>`<tr><th>${l}</th><td>${b[bk[s]]}</td><td><input type="number" inputmode="numeric" min="0" max="${L.max}" step="${champ()?1:4}" data-p="${k}" data-ev="${s}" value="${p.evs[s]}"></td>${champ()?'':`<td><input type="number" inputmode="numeric" min="0" max="31" data-p="${k}" data-iv="${s}" value="${p.ivs[s]}"></td>`}<td><b data-real="${k}-${s}">${m.rawStats[s]}</b></td><td>${s==='hp'?'':`<select data-p="${k}" data-boost="${s}" aria-label="${l} 랭크">${[6,5,4,3,2,1,0,-1,-2,-3,-4,-5,-6].map(v=>`<option value="${v}" ${p.boosts[s]===v?'selected':''}>${v>0?'+':''}${v}</option>`).join('')}</select>`}</td></tr>`).join('')}</table>
+  <div class="sub" data-total="${k}">노력치 합 ${total} / ${L.total} (한 칸 최대 ${L.max})${total>L.total?' ⚠️ 초과':''}</div>`;
+}
+const NS={atk:'공격',def:'방어',spa:'특공',spd:'특방',spe:'스피드'};
+const natureLabel=n=>{const[u,d]=E.NATURES[n];return ko('natures',n)+(u===d?' (보정 없음)':` (${NS[u]}↑ ${NS[d]}↓)`)};
+const opts=(list,v)=>list.map(([k,t])=>`<option value="${k}" ${String(v)===String(k)?'selected':''}>${t}</option>`).join('');
+const sel=(k,key,list,label)=>`<label>${label}</label><select data-p="${k}" data-f="${key}">${opts(list,S[k][key])}</select>`;
+const btn=(k,kind,text)=>`<button data-pick="${kind}" data-p="${k}">${esc(text)}</button>`;
+const chk=(attr,on,label)=>`<label class="chk"><input type="checkbox" ${attr} ${on?'checked':''}>${label}</label>`;
+function card(k){
+  const p=S[k],s=sp(p),atk=k==='a',mv=E.MOVES[GI()][p.move]||{};
+  return `<div class="card"><h2>${atk?'🗡 공격':'🛡 방어'}<button data-keep="${k}">내 포켓몬 저장</button></h2>
+  <button class="mon" data-pick="species" data-p="${k}"><img alt="" src="${SPR}${N.species[p.species]?.[1]}.png" onerror="this.style.visibility='hidden'"><span>${monName(p.species)}<br>${s.types.map(badge).join('')}</span></button>
+  <div class="g">${atk?`<label>기술</label>${btn(k,'moves',ko('moves',p.move))}<label>위력</label><input type="number" inputmode="numeric" data-p="a" data-f="power" value="${p.power}" placeholder="기본 ${mv.bp??0} (직접 입력 가능)">${mv.multihit?sel(k,'hits',[[0,'기본'],[1,'1회'],[2,'2회'],[3,'3회'],[4,'4회'],[5,'5회'],[10,'10회']],'타수'):''}`:''}
+  <label>특성</label>${btn(k,'abilities',p.ability?ko('abilities',p.ability):'없음')}
+  <label>도구</label>${btn(k,'items',p.item?ko('items',p.item):'없음')}
+  ${sel(k,'nature',Object.keys(E.NATURES).map(n=>[n,natureLabel(n)]),'성격')}
+  ${champ()?'':sel(k,'tera',[['','안 함'],...Object.keys(TKO).map(t=>[t,TKO[t]])],'테라스탈')}
+  ${sel(k,'status',[['','정상'],['brn','화상'],['par','마비'],['psn','독'],['tox','맹독'],['slp','잠듦'],['frz','얼음']],'상태')}
+  ${champ()?'':`<label>레벨</label><input type="number" inputmode="numeric" min="1" max="100" data-p="${k}" data-f="level" value="${p.level}">`}
+  <label>남은 HP%</label><input type="number" inputmode="numeric" min="1" max="100" data-p="${k}" data-f="hpPct" value="${p.hpPct}">
+  ${p.ability==='Supreme Overlord'?sel(k,'allies',[0,1,2,3,4,5].map(n=>[n,n+'마리']),'쓰러진 아군'):''}</div>
+  <div class="row">${chk(`data-p="${k}" data-c="abilityOn"`,p.abilityOn,'특성 발동 중')}${chk(`data-p="${k}" data-c="tailwind"`,p.tailwind,'순풍')}${atk?chk('data-p="a" data-c="crit"',p.crit,'급소'):''}</div>
+  ${stats(k)}</div>`;
+}
+function render(){
+  const y=scrollY,open=$('fieldBox')?.open,f=S.f;
+  const fs=(key,list,label)=>`<label>${label}</label><select data-fd="${key}">${opts(list,f[key]||'')}</select>`;
+  $('main').innerHTML=`<div class="row" style="margin:0 0 8px">${[['champ','포챔스 (노력치 32)'],['sv','SV (노력치 252)']].map(([m,l])=>`<button data-mode="${m}" class="${S.mode===m?'on':''}" aria-pressed="${S.mode===m}">${l}</button>`).join('')}</div><div id="result" aria-live="polite">${result()}</div>${card('a')}${card('d')}
+  <div class="card"><details id="fieldBox" ${open?'open':''}><summary>날씨 · 필드 · 벽</summary><div class="g">
+  ${fs('gameType',[['Singles','싱글'],['Doubles','더블']],'배틀')}
+  ${fs('weather',[['','없음'],['Sun','쾌청'],['Rain','비'],['Sand','모래바람'],['Snow','눈'],['Harsh Sunshine','강한 햇살'],['Heavy Rain','강한 비'],['Strong Winds','난기류']],'날씨')}
+  ${fs('terrain',[['','없음'],['Electric','일렉트릭'],['Grassy','그래스'],['Psychic','사이코'],['Misty','미스트']],'필드')}
+  ${fs('spikes',[['0','없음'],['1','1겹'],['2','2겹'],['3','3겹']],'압정뿌리기')}</div>
+  <div class="row">${[['reflect','리플렉터'],['light','빛의장막'],['veil','오로라베일'],['sr','스텔스록'],['help','도우미'],['guard','프렌드가드'],['gravity','중력'],['trick','트릭룸']].map(([k,l])=>chk(`data-fc="${k}"`,f[k],l)).join('')}</div></details></div>
+  <div class="card"><details ${S.saved.some(x=>x.mode===S.mode)?'':'open'}><summary>내 포켓몬 (${S.saved.filter(x=>x.mode===S.mode).length})</summary>${S.saved.map((x,i)=>x.mode!==S.mode?'':`<div class="row"><span style="flex:1"><b>${monName(x.species)}</b> <span class="sub">${x.move?ko('moves',x.move):''}</span></span><button data-load="${i}" data-to="a">공격에</button><button data-load="${i}" data-to="d">방어에</button><button data-rm="${i}" aria-label="삭제">✕</button></div>`).join('')||'<p class="sub">“내 포켓몬 저장”을 누르면 설정이 통째로 저장돼요.</p>'}</details></div>
+  <p class="sub">${champ()?'포챔스: 레벨 50, 개체값 최대 고정, 노력치 한 칸 32 · 합 66. 배우는 기술 목록은 SV 기준이라 다를 수 있어요.':'SV(9세대) 기준이에요.'} 계산식: Smogon damage-calc (MIT). Z기술·다이맥스·ZA 규칙은 반영하지 않아요.</p>`;
+  scrollTo(0,y);
+}
+// 고르기 창
+function showOpts(){
+  const q=$('q').value.trim(),p=S[pick.p],k=pick.kind;let list;
+  if(k==='species')list=Object.keys(E.SPECIES[GI()]).filter(n=>N.species[n]);
+  else if(k==='moves'){const learn=(N.learn[p.species]||[]).filter(n=>E.MOVES[GI()][n]);list=!S.all&&learn.length?learn:Object.keys(E.MOVES[GI()]).filter(n=>n!=='(No Move)'&&N.moves[n]&&!/^Max /.test(n))}
+  else if(k==='abilities'){const own=owns(p.species);list=['',...own,...E.ABILITIES[GI()].filter(a=>N.abilities[a]&&!own.includes(a))]}
+  else list=['',...E.ITEMS[GI()].filter(n=>N.items[n])];
+  const label=v=>k==='species'?monName(v):v?ko(k,v):'없음';
+  let items=list.map(v=>[v,label(v)]).filter(([v,l])=>!q||l.includes(q)||cho(l).includes(q)||v.toLowerCase().includes(q.toLowerCase()));
+  if(k==='species')items.sort((a,b)=>N.species[a[0]][1]%10000-N.species[b[0]][1]%10000);
+  if(k==='moves'||k==='items')items.sort((a,b)=>(a[0]!=='')-(b[0]!=='')||a[1].localeCompare(b[1],'ko'));
+  const own=k==='abilities'?owns(p.species):[];
+  const extra=k==='moves'?`<button data-all="1">${S.all?'배우는 기술만 보기':'모든 기술 보기'}</button>`:'';
+  $('opts').innerHTML=extra+items.slice(0,150).map(([v,l])=>{const m=k==='moves'?E.MOVES[GI()][v]:null;return `<button data-val="${esc(v)}">${m?badge(m.type||'???'):''}${esc(l)}${own.includes(v)?' <span class="sub">· 이 포켓몬의 특성</span>':''}${m?` <span class="sub">${{Physical:'물리',Special:'특수'}[m.category]||'변화'} ${m.bp||''}</span>`:''}</button>`}).join('')+(items.length>150?'<p class="sub">더 있어요. 검색해 주세요.</p>':'')+(items.length?'':'<p class="sub">'+(k==='moves'&&!S.all?'배우는 기술 중에는 없어요. “모든 기술 보기”를 눌러 주세요.':'검색 결과가 없어요.')+'</p>');
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(b.id==='back'){location.href='./'}
+  else if(b.id==='swap'){[S.a,S.d]=[S.d,S.a];S.a.move=S.a.move||'Tackle';S.a.power='';save();render()}
+  else if(b.id==='close'){$('sheet').hidden=true}
+  else if(d.mode){setMode(d.mode);render()}
+  else if(d.pick){pick={kind:d.pick,p:d.p};$('q').value='';$('sheet').hidden=false;showOpts();$('opts').scrollTop=0}
+  else if(d.all){S.all=!S.all;showOpts()}
+  else if(d.val!==undefined){
+    const p=S[pick.p],v=d.val;
+    if(pick.kind==='species'){p.species=v;p.ability=E.SPECIES[GI()][v].abilities?.[0]||'';p.tera='';p.abilityOn=false;p.power='';p.hits=0}
+    else if(pick.kind==='moves'){p.move=v;p.power='';p.hits=0}
+    else p[pick.kind==='items'?'item':'ability']=v;
+    $('sheet').hidden=true;save();render();
+  }
+  else if(d.keep){S.saved.push(Object.assign(JSON.parse(JSON.stringify(S[d.keep])),{mode:S.mode}));save();render()}
+  else if(d.load){S[d.to]=JSON.parse(JSON.stringify(S.saved[d.load]));S[d.to].move=S[d.to].move||'Tackle';save();render()}
+  else if(d.rm){S.saved.splice(+d.rm,1);save();render()}
+});
+$('q').addEventListener('input',showOpts);
+document.addEventListener('change',e=>{
+  const t=e.target,d=t.dataset,clamp=(v,a,b)=>Math.min(b,Math.max(a,Math.round(+v)||0));
+  if(d.ev)S[d.p].evs[d.ev]=clamp(t.value,0,LIM().max);
+  else if(d.iv)S[d.p].ivs[d.iv]=clamp(t.value,0,31);
+  else if(d.boost)S[d.p].boosts[d.boost]=+t.value;
+  else if(d.c)S[d.p][d.c]=t.checked;
+  else if(d.f){const k=d.f;S[d.p][k]=k==='level'||k==='hpPct'?clamp(t.value,1,100):k==='hits'||k==='allies'?+t.value:t.value}
+  else if(d.fd)S.f[d.fd]=t.value;
+  else if(d.fc)S.f[d.fc]=t.checked;
+  else return;
+  save();
+  // 입력 중 화면이 튀지 않게, 다음 칸으로 옮긴 뒤에 다시 그립니다.
+  setTimeout(()=>{const a=document.activeElement;
+    if(a&&a.tagName==='INPUT'&&a.type==='number'&&a!==t){$('result').innerHTML=result();for(const k of ['a','d']){const m=make(S[k]);ST.forEach(([s])=>document.querySelector(`[data-real="${k}-${s}"]`).textContent=m.rawStats[s]);const n=Object.values(S[k].evs).reduce((x,y)=>x+y,0);document.querySelector(`[data-total="${k}"]`).textContent=`노력치 합 ${n} / ${LIM().total} (한 칸 최대 ${LIM().max})${n>LIM().total?' ⚠️ 초과':''}`}}
+    else render()},0);
+});
+fetch('calc.json').then(r=>r.json()).then(j=>{
+  N=j;
+  E.typeEff=(a,t)=>gen.types.get(id(a))?.effectiveness[t]??1;
+  start();
+  render();
+}).catch(e=>{$('main').textContent='불러오지 못했어요. 인터넷에 연결한 뒤 다시 열어 주세요.'});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body></html>

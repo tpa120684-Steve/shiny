@@ -1,6 +1,6 @@
 // 온라인이면 새 파일을 받고, 오프라인이면 저장해 둔 파일을 씁니다.
-const C='shiny-6',IMG='shiny-img';
-const FILES=['./','index.html','data.json','icon.png','manifest.webmanifest'];
+const C='shiny-10',IMG='shiny-img';
+const FILES=['./','index.html','data.json','calc.html','calc.json','engine.js','icon.png','manifest.webmanifest'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('shiny-')&&x!==C&&x!==IMG).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
